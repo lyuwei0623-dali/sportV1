@@ -26,6 +26,9 @@ jobs:
         with:
           python-version: '3.12'
       # Core builders/storage use the standard library; no Streamlit install.
+      - name: Check NBA injury report reader
+        if: matrix.sport == 'nba'
+        run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils) || echo 'Injury reader unavailable; keep baseline'
       # These are Actions secrets, not the separate Streamlit Secrets store.
       - name: Save member-visible snapshot without replacing manual release
         env:
