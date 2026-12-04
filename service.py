@@ -13,6 +13,8 @@ from typing import Any, Mapping
 
 from forecasting import baseball_projection, basketball_projection, probability_recommendations, score_projection
 from models import DailySnapshot, Event, EventAnalysis, Market, Projection, Recommendation, utc_now_iso
+from nba_availability import fetch_report, matchup_features
+from nba_shadow import compare as compare_lineups, load_fit as load_lineup_fit
 from providers import (
     FOOTBALL_LEAGUES,
     ProviderError,
@@ -261,6 +263,8 @@ def build_nba_snapshot(day: date) -> DailySnapshot:
         raise NoEventsError("當日沒有可建立的 NBA 賽事；未覆蓋既有快照")
     active = [e for e in events if _upcoming(e)]
     team_profiles = fetch_nba_team_profiles(active, day + timedelta(days=1)) if active else {}
+    injury_report = fetch_report() if active else None
+    lineup_fit = load_lineup_fit() if injury_report else {}
     notes = ["ESPN NBA 賽程、球隊得失分與賽季勝率"]
     try:
         odds = fetch_odds("basketball_nba", regions="us") if active else []
@@ -275,15 +279,22 @@ def build_nba_snapshot(day: date) -> DailySnapshot:
             continue
         market = market_for_event(event, odds)
         projection = _nba_projection(event, team_profiles)
+        availability = matchup_features(event, injury_report)
+        injury_note = {"reported": "兩隊皆有官方傷停列名",
+                       "partial": "僅一隊有可配對的官方傷停列名",
+                       "unknown": "傷停尚未確認（不代表全員健康）"}[availability["status"]]
         if projection is None:
             analyses.append(EventAnalysis(event, None, market, _unavailable_recommendations(
-                "NBA 球隊得失分資料不足；拒絕產生虛構機率"), ("傷停與最終輪換仍待開賽前確認",)))
+                "NBA 球隊得失分資料不足；拒絕產生虛構機率"), (injury_note,),
+                {"nba_availability": availability}))
             continue
         recommendations = probability_recommendations(projection, market, sport="nba")
-        warnings = [f"模型資料：{projection.source_quality}", "傷停與最終輪換仍以開賽前公告為準"]
+        warnings = [f"模型資料：{projection.source_quality}", injury_note + "；尚未以傷停調整機率"]
         if market is None or market.spread_line is None or market.total_line is None:
             warnings.append("缺少的讓分／大小線會顯示模型基準線，非實際可下注盤口")
         inputs = {"teams": {str(k):v for k,v in team_profiles.items() if str(k) in (str(event.metadata.get("home_team_id")),str(event.metadata.get("away_team_id")))}, "retrieved_at": utc_now_iso()}
+        inputs["nba_availability"] = availability
+        inputs["nba_lineup_shadow"] = compare_lineups(event, projection, availability, lineup_fit)
         analyses.append(EventAnalysis(event, projection, market, recommendations, tuple(warnings), inputs))
     return DailySnapshot("nba", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes))
 
@@ -485,6 +496,8 @@ def save_snapshot(store: SnapshotStore, snapshot: DailySnapshot, *, only_if_abse
         item["capture_schema"] = 3
         item["model_version"] = snapshot.version
         record = {k:deepcopy(item.get(k)) for k in ("captured_at","market","projection","recommendations","model_version")}
+        if "nba_availability" in item.get("model_inputs", {}):
+            record["nba_availability"] = deepcopy(item["model_inputs"]["nba_availability"])
         history = deepcopy(old.get("prediction_history",[])) if old else []
         if not history and old:
             history = [{"captured_at":old.get("captured_at",prior.get("generated_at")),"market":old.get("market"),"legacy":True}]

@@ -120,6 +120,7 @@ class SessionWindowTests(unittest.TestCase):
                 stack.enter_context(patch('service.fetch_session_events', return_value=[row]))
                 stack.enter_context(patch('service._upcoming', return_value=True))
                 stack.enter_context(patch('service.fetch_odds', return_value=[]))
+                stack.enter_context(patch('service.fetch_report', return_value=None))
                 stack.enter_context(patch('service.fetch_football_team_profiles', return_value={}))
                 stack.enter_context(patch('service.fetch_football_injury_counts', return_value={}))
                 sources = [stack.enter_context(patch('service.' + name, return_value={})) for name in targets]
