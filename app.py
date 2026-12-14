@@ -350,11 +350,14 @@ def main() -> None:
     try:
         store, storage_label = create_store()
         if role == "admin":
-            page = st.radio("功能", ["管理快照", "會員畫面預覽", "會員管理"], horizontal=True)
+            page = st.radio("功能", ["管理快照", "會員畫面預覽", "會員管理", "V4 驗收"], horizontal=True)
             if page == "管理快照":
                 _admin_page(store, storage_label)
             elif page == "會員管理":
                 member_management(st, MemberRepository(store))
+            elif page == "V4 驗收":
+                from v4_acceptance import render as render_acceptance
+                render_acceptance(st, store)
             else:
                 _member_page(store)
         else:

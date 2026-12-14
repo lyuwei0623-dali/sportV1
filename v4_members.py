@@ -79,6 +79,7 @@ def _game(item, sport, now):
     if e.get("sport") != sport or e.get("league") not in LEAGUES[sport]:
         return None
     kickoff = parse_time(e["kickoff"]).astimezone(TAIPEI)
+    captured = parse_time(item.get("captured_at"))
     verified = item.get("capture_schema") == 3 and pregame(e["kickoff"], item.get("captured_at"))
     p = item.get("projection") or {}
     result = item.get("settlement") or {}
@@ -102,6 +103,7 @@ def _game(item, sport, now):
                 chance=_percent(p.get("score_probability")), odds=odds if None not in odds else None,
                 final=final, started=kickoff <= now, captured=_stamp(item.get("captured_at")),
                 manual=bool(item.get("manual_calibration")), verified=verified,
+                late=captured is not None and captured >= kickoff,
                 injuries=_injuries(item) if verified and sport == "nba" else [],
                 picks=[_pick(item, kind, final, verified) for kind in KINDS])
 
