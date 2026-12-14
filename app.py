@@ -32,6 +32,7 @@ TZ_TAIPEI = ZoneInfo("Asia/Taipei")
 SECRET_NAMES = (
     "APP_ADMIN_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
     "API_FOOTBALL_KEY", "API_FOOTBALL_INCLUDE_INJURIES", "THE_ODDS_API_KEY", "ODDS_API_KEY", "ODDS_REGIONS", "REQUIRE_SUPABASE",
+    "V4_MEMBER_VIEW",
 )
 
 
@@ -189,7 +190,25 @@ def _manual_calibration_panel(st, store, automatic: dict, sport: str, day: str, 
     st.rerun()
 
 
-def _member_page(store) -> None:
+@st.cache_data(ttl=180, max_entries=4, show_spinner=False)
+def _v4_feed(endpoint, day_key, _store):
+    from v4_members import read_feed
+    return read_feed(_store, datetime.now(TZ_TAIPEI))
+
+
+def _member_page(store, member_info=None) -> None:
+    if os.environ.get("V4_MEMBER_VIEW") == "1" and st.toggle("V4.0 賽事卡", value=True):
+        from v4_members import member_html
+        from storage import SupabaseSnapshotStore
+        if not isinstance(store, SupabaseSnapshotStore):
+            raise StorageError("V4 需永久快照資料庫。", code="STORAGE_CONFIG")
+        st.caption("每日台灣 12:00 開始更新隔日賽事｜日期列是實際比賽日，快照更新約需 3 分鐘。")
+        feed = _v4_feed(store.base, _taiwan_day(), store)
+        if member_info is not None:
+            # Revalidate after a potentially slow network read, even on a cache hit.
+            member_info = require_active_member(st, MemberRepository(store), show_caption=False)
+        st.iframe(member_html(feed, (member_info or {}).get("expires_at")), height=840)
+        return
     _brand()
     st.caption("每日台灣時間中午 12:00 開始更新賽事，儲存完成後即可查詢；人工校正版優先顯示。")
     st.caption("選擇查詢日後，顯示隔日台灣時間 00:00～23:59 的賽事。")
@@ -314,8 +333,8 @@ def _storage_error(exc, role):
 @st.fragment(run_every="30s")
 def _guarded_member_page(store):
     try:
-        require_active_member(st, MemberRepository(store))
-        _member_page(store)
+        info = require_active_member(st, MemberRepository(store))
+        _member_page(store, info)
     except (StorageError, MemberError) as exc:
         _storage_error(exc, "member")
     except Exception as exc:

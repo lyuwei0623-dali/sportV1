@@ -106,12 +106,17 @@ def preview_results(snapshot, results, now):
         result = results.get(event["event_id"])
         if (event["sport"] == current["sport"] and parse_time(event["kickoff"]) < now
                 and result and result.get("status") == "final"
-                and (current["sport"] == "football" or result.get("home_score") != result.get("away_score"))
+                and all(type(result.get(k)) is int and result[k] >= 0 for k in ("home_score", "away_score"))
+                and (current["sport"] == "football" or result["home_score"] != result["away_score"])
                 and not result.get("unsupported_rules") and not item.get("settlement")):
             matching[event["event_id"]] = result
     if not matching:
         return current, 0
     settled, _ = settle_snapshot(current, results=matching)
+    # Never silently re-grade a previously settled game using a newer algorithm.
+    for before, after in zip(current["events"], settled["events"]):
+        if before.get("settlement") and before["settlement"] != after.get("settlement"):
+            raise ValueError("既有結算與目前規則不一致；需人工核對")
     added = sum(i["event"]["event_id"] in matching and
                 (i.get("settlement") or {}).get("status") == "final" for i in settled["events"])
     if not added:

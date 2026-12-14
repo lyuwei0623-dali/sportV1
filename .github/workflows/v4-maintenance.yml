@@ -1,0 +1,43 @@
+name: V4 snapshot maintenance
+on:
+  workflow_dispatch:
+  schedule:
+    # Taipei 07:17, 13:17, 23:17. Metered refresh only at the evening pass.
+    - cron: '17 23,5 * * *'
+    - cron: '17 15 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: v4-member-maintenance
+  cancel-in-progress: false
+jobs:
+  maintain:
+    if: github.ref == 'refs/heads/main' && vars.V4_MAINTENANCE == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check finals and optionally refresh missing lines
+        env:
+          REQUIRE_SUPABASE: '1'
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          V4_WRITE_ENABLED: ${{ github.event_name == 'schedule' && vars.V4_WRITE_ENABLED == '1' && '1' || '0' }}
+          API_FOOTBALL_KEY: ${{ github.event_name == 'schedule' && vars.V4_USE_FOOTBALL == '1' && secrets.API_FOOTBALL_KEY || '' }}
+          ODDS_API_KEY: ${{ github.event.schedule == '17 15 * * *' && vars.V4_ODDS_ENABLED == '1' && (secrets.ODDS_API_KEY || secrets.THE_ODDS_API_KEY) || '' }}
+        shell: bash
+        run: |
+          args=()
+          if [[ "$V4_WRITE_ENABLED" == "1" ]]; then
+            args+=(--commit)
+            if [[ -n "$ODDS_API_KEY" ]]; then
+              args+=(--odds-cap 3 --reserve 100)
+            fi
+          fi
+          python v4_jobs.py "${args[@]}"
