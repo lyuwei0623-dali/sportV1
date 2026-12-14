@@ -3,6 +3,9 @@ on:
   schedule:
     # UTC 04:00 = Asia/Taipei 12:00. GitHub may delay scheduled jobs.
     - cron: '0 4 * * *'
+    # Off-hour recovery passes. The first successful insert wins for this Taipei key.
+    - cron: '23 4 * * *'
+    - cron: '43 12 * * *'
   workflow_dispatch:
 permissions:
   contents: read

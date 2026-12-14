@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快照排程驗收｜維大力體育</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f4f5f8;background:#0d0f13;font:1rem/1.55 system-ui,"Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}main,header{width:min(94%,1000px);margin:auto}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}header{border-bottom:1px solid #343640;padding:19px 0}header b{font-size:1.2rem;letter-spacing:.06em}a{color:#ffda93;text-decoration:none;font-weight:bold;font-size:.94rem}
+h1{font-size:clamp(1.55rem,4vw,2rem);margin:27px 0 6px}h2{font-size:1.15rem;margin:0}p{color:#c3c7d2;margin:6px 0 18px}small{color:#aeb4c3;font-size:.875rem}
+button{border:1px solid #343741;border-radius:9px;color:#dce1ec;background:#191c23;font:inherit;cursor:pointer;padding:10px 7px}button:hover{border-color:#edcc85}button[aria-pressed=true]{background:linear-gradient(117deg,#ffe5a1,#db9f4f);color:#211709;font-weight:bold}
+#tabs,.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:15px}.cards{grid-template-columns:repeat(3,1fr)}.box{background:#181b22;border:1px solid #30333c;border-radius:15px;padding:20px}.cards b{font-size:1.6rem;display:block;color:#ffda93}.columns{display:grid;grid-template-columns:1.18fr 1fr;gap:15px}.row{border-top:1px solid #2b303b;margin-top:14px;padding-top:14px}.row strong{color:#f2cc86;width:54px}.row span{flex:1}.row small{text-align:right}.ok{color:#62dbaf}.warn{color:#ff9294}.muted{color:#aeb4c3}
+.chips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:16px 0}.chips span{font-size:.88rem;text-align:center;background:#103b34;border-radius:6px;padding:8px 0;color:#78e1c1}.chips .late{background:#48242a;color:#ffb0b1}
+#detail{margin:16px 0 0}.tag{border:1px solid #806634;color:#ffdb8f;font-size:.875rem;padding:3px 9px;border-radius:7px}footer{margin:18px 0 35px}header a{border:1px solid #756241;padding:7px 12px;border-radius:8px}
+@media(max-width:710px){.columns{grid-template-columns:1fr}#tabs{grid-template-columns:repeat(2,1fr)}.cards .box{padding:12px 7px;text-align:center}.cards b{font-size:1.14rem}.cards small{font-size:.8rem}.box{padding:15px}.row{font-size:.91rem}.row small{max-width:38%}.tag{white-space:nowrap}}
+</style>
+</head>
+<body>
+<header><b><span style="color:#f4c46b">V</span> 維大力體育</b><a href="./">查看會員版</a></header>
+<main>
+<div class="row" style="border:0;margin:0;padding:0"><h1>快照排程驗收</h1><span class="tag" style="flex:none;margin-top:19px">離線模擬</span></div>
+<p>以 12/14 足球 10 場的開賽時間重播。切換情境，查看哪一次檢查會保存資料。</p>
+<div id="tabs" aria-label="模擬情境"></div>
+<section id="report" aria-live="polite"></section>
+<footer><small>時間皆為台灣時間。此頁只模擬時序，假設資料來源可用，未連接正式站，不會寫入快照或扣除 API 額度。開賽前仍有時間不代表一定能取得模型或盤口。</small></footer>
+</main>
+<script>
+const scenarios=[
+ ['準時執行',0,0,false],['主排程延遲',893,0,false],['APP 休眠',893,17,false],['已有人工盤',893,0,true]
+];
+const kicks=[735,750,750,780,810,870,900,945,945,960];
+const clock=m=>String(Math.floor((m+720)/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const tabs=document.getElementById('tabs');
+function render(idx){
+ const [name,lag,backupDelay,manual]=scenarios[idx];
+ tabs.innerHTML=scenarios.map(([title],i)=>'<button aria-pressed="'+(idx===i)+'" data-case="'+i+'">'+title+'</button>').join('');
+ const checks=[[lag,'主排程'],[8,'APP 備援'],[23+backupDelay,'排程補查'],[368,'APP 備援'],[523,'排程補查']];
+ const asleep=idx===2;
+ const wake=([,source])=>!asleep||source!=='APP 備援';
+ checks.sort((a,b)=>a[0]-b[0]);
+ const winner=manual?null:checks.find(wake);
+ const late=manual?0:kicks.filter(x=>x<=winner[0]).length;
+ const item=(k,v)=>'<div class="box"><small>'+k+'</small><b>'+v+'</b></div>';
+ const scenario=manual?'已有人工發布版本。所有檢查都只讀取狀態，保留你的校正。':idx===0?'主排程先保存，後續檢查不重抓。':asleep?'假設兩次 APP 備援皆休眠，12:23 補查也延遲 17 分鐘，仍有機會在 12:40 建立快照。':'假設主排程如當日延遲至隔日 02:53，APP 正在運行，12:08 即可先嘗試建立。';
+ document.getElementById('report').innerHTML='<div class="cards">'+item('保存時間',manual?'沿用原版':clock(winner[0]))+item('新增快照',manual?'0 份':'1 份')+item('覆蓋人工盤','0 場')+'</div><div class="columns"><div class="box"><h2>12/13 排程時間線</h2>'+checks.map(c=>{
+ const [m,s]=c;const active=c===winner,skip=!wake(c);
+ return '<div class="row"><strong>'+clock(m)+'</strong><span>'+(m>=720?'隔日 ':'')+s+'</span><small class="'+(active?'ok':skip?'warn':'muted')+'">'+(skip?'休眠，未執行':active?'模擬保存成功':manual?'保留人工盤':'已有快照，略過')+'</small></div>'
+ }).join('')+'</div><div class="box"><h2>12/14 開賽前時間比較</h2><p>原紀錄：隔日 02:53 保存，6 場已開賽。</p><div class="chips">'+kicks.map(m=>'<span class="'+(m<=893?'late':'')+'">'+clock(m)+'</span>').join('')+'</div><small>紅色：原本保存時已開賽　綠色：尚未開賽</small><div class="row"><span>模擬保存時已開賽</span><b class="ok">'+(manual?'不重新保存':late+' 場')+'</b></div><p id="detail">'+scenario+'</p></div></div>'
+}
+tabs.addEventListener('click',e=>{if(e.target.dataset.case!==undefined)render(+e.target.dataset.case)});
+render(1);
+</script>
+</body></html>

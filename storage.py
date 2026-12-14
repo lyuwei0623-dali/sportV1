@@ -190,6 +190,12 @@ class SupabaseSnapshotStore:
         except ValueError:
             raise StorageError("資料庫回應格式不符預期；請核對 API 端點。", code="STORAGE_RESPONSE") from None
 
+    def insert_automatic(self, sport, date_key, payload):
+        """Scheduled writers never PATCH or upsert, including a race with a legacy row."""
+        self._request("POST", f"/{self.TABLE}", body={
+            "sport": sport, "date_key": date_key, "automatic_payload": payload,
+            "automatic_at": _now()}, headers={"Prefer": "return=minimal"})
+
     def check_read_access(self) -> None:
         """Validate endpoint/schema read access without fetching snapshot contents.
 

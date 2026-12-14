@@ -34,7 +34,7 @@ from providers import (
     fetch_final_results,
     market_for_event,
 )
-from storage import SnapshotStore, StorageError
+from storage import SnapshotStore, StorageError, SupabaseSnapshotStore
 from time_utils import parse_time, pregame, session_day_matches, filter_snapshot_window, SESSION_POLICY
 from settlement_math import OUTCOMES, settle, profit, components, parse_manual_line
 
@@ -511,7 +511,10 @@ def save_snapshot(store: SnapshotStore, snapshot: DailySnapshot, *, only_if_abse
     # A locked old event may carry an earlier scheduled kickoff; filter again
     # after preservation, without deleting the archived original prediction.
     payload = filter_snapshot_window(payload)
-    store.save_automatic(snapshot.sport, snapshot.date_key, payload,expected_revision=prior.get("revision_id"))
+    if only_if_absent and isinstance(store, SupabaseSnapshotStore):
+        store.insert_automatic(snapshot.sport, snapshot.date_key, payload)
+    else:
+        store.save_automatic(snapshot.sport, snapshot.date_key, payload,expected_revision=prior.get("revision_id"))
 
 
 def _projection_from_saved_payload(payload: Mapping[str, Any]) -> Projection:

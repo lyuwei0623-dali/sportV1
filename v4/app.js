@@ -121,9 +121,10 @@ function infoPage(){if(live)return `<h1>傷兵情報</h1><section class="box inf
 function profile(){return `<h1>會員中心</h1>${member()}<section class="box info">${section('star','我的收藏')}<p>只儲存在本瀏覽器。點選賽事可回到該場比賽。</p>${games.filter(g=>saved.has(g.id)).map(g=>btn('data-jump="'+g.id+'"',mm(g.day)+'　'+short(g.a)+' vs '+short(g.h),'jump')).join('')||'尚未收藏賽事'}</section><section class="box info">${section('alert','關於此版本')}<p>${live?'會員專區 · 快照以人工發布版優先。已結算的模型戰績不代表未來表現。':'V4.0 私人預覽，所有賽程、傷病與會員資料均為示範，未連接正式帳號。'}日期按台灣實際開賽日顯示，對應前一日建立的快照。</p></section>`}
 function render(){
  $('#nav').innerHTML=names.map((n,i)=>btn('data-page="'+i+'"',icon(navIcons[i],19)+'<span>'+n+'</span>',page===i?'current':'')).join('');
- $('#user').innerHTML='<span class="demo">V4.0'+(live?'':' 示範')+'</span>'+btn('data-notice',icon('bell',21),'bell','查看公告')+btn('data-page="4"','<b>V</b>'+icon('down',16),'avatar','會員中心');
+ $('#user').innerHTML=(live?'<span class="demo">V4.0</span>':'<a class="demo" style="color:#ffda85;font-size:.88rem;text-decoration:none" href="check.html">排程驗收</a>')+btn('data-notice',icon('bell',21),'bell','查看公告')+btn('data-page="4"','<b>V</b>'+icon('down',16),'avatar','會員中心');
  $('#app').innerHTML=sidebar()+'<main>'+[listing,historyView,statsPage,infoPage,profile][page]()+'</main>'+(page===4?'<aside class="right"></aside>':rightbar());
  if(page===2)document.querySelector('.right .trend')?.remove();
+ if(!live)document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="hint" style="margin-bottom:12px;color:#efc77c">V4.0 示範資料 · 非即時賽事或真實績效</div>');
  document.querySelectorAll('article.game').forEach(el=>el.id=el.querySelector('[data-star]').dataset.star);
 }
 const modal=$('#modal');

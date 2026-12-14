@@ -32,7 +32,7 @@ TZ_TAIPEI = ZoneInfo("Asia/Taipei")
 SECRET_NAMES = (
     "APP_ADMIN_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
     "API_FOOTBALL_KEY", "API_FOOTBALL_INCLUDE_INJURIES", "THE_ODDS_API_KEY", "ODDS_API_KEY", "ODDS_REGIONS", "REQUIRE_SUPABASE",
-    "V4_MEMBER_VIEW",
+    "V4_MEMBER_VIEW", "V4_SNAPSHOT_RESCUE",
 )
 
 
@@ -202,7 +202,7 @@ def _member_page(store, member_info=None) -> None:
         from storage import SupabaseSnapshotStore
         if not isinstance(store, SupabaseSnapshotStore):
             raise StorageError("V4 需永久快照資料庫。", code="STORAGE_CONFIG")
-        st.caption("每日台灣 12:00 開始更新隔日賽事｜日期列是實際比賽日，快照更新約需 3 分鐘。")
+        st.caption("台灣 12:00 起排程更新隔日賽事，可能延遲。日期列為實際比賽日，保存後畫面快取最長 3 分鐘。")
         feed = _v4_feed(store.base, _taiwan_day(), store)
         if member_info is not None:
             # Revalidate after a potentially slow network read, even on a cache hit.
@@ -345,6 +345,8 @@ def _guarded_member_page(store):
 def main() -> None:
     st.set_page_config(page_title=APP_NAME, page_icon="⚾", layout="wide")
     _load_secrets()
+    from snapshot_rescue import ensure_started
+    ensure_started()
     role = _login()
     store = None
     try:

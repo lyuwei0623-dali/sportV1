@@ -58,6 +58,9 @@ def render(st, store):
         st.error("僅限管理員使用永久資料庫驗收。")
         return
     st.subheader("V4.0 上線前驗收")
+    from snapshot_rescue import status
+    st.caption("台灣時間 12:00 排程，12:23、20:43 補查。APP 備援需程序運行，休眠時不保證執行。")
+    st.caption("APP 備援（12:08／18:08）：" + status())
     st.caption("只讀取會員可見的快照，不重算、不發布。會員端賽事卡開關：" +
                ("開" if os.getenv("V4_MEMBER_VIEW") == "1" else "關"))
     now = datetime.now(TAIPEI)
