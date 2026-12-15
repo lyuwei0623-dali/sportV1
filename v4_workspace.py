@@ -7,9 +7,7 @@ from pathlib import Path
 def brand_bar(st, badge):
     st.html(Path(__file__).with_name("v4") / "brand.css")
     st.html(f"""<div class="vd-brandbar">
-      <div class="vd-brand"><svg width="48" viewBox="0 0 56 46" aria-hidden="true">
-      <path fill="#ffe9b0" d="M1 5H14L22 25 38 5H54L21 44Z"/>
-      <path fill="#c98d39" d="M19 5H32L23 16Z M35 34L51 15 45 34Z"/></svg>
+      <div class="vd-brand"><span class="vd-sigil" aria-hidden="true"></span>
       <div>維大力體育<small>DALI SPORTS</small></div></div>
       <span>{escape(badge)}</span></div>""")
 
@@ -63,7 +61,7 @@ def admin_navigation(st):
     with st.container(key="v4_admin_navigation"):
         brand_bar(st, "V4.0　管理員")
         st.html('<h1 class="vd-title" aria-label="維大力體育管理中心">管理中心</h1>')
-        page = st.radio("功能", list(sections), horizontal=True, key="v4_admin_page", label_visibility="collapsed")
+        page = st.radio("功能", list(sections), horizontal=True, key="v4_admin_page", label_visibility="collapsed", width="stretch")
     title, help_text = sections[page]
     if page != "管理快照":
         st.header(title)

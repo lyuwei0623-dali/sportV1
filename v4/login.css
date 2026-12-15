@@ -5,11 +5,11 @@
 .vd-intro h1{font-size:clamp(2.5rem,4vw,3.75rem);line-height:1.23;margin:20px 0;letter-spacing:.015em;padding:0;color:#f7f8fc}
 .vd-intro em{font-style:normal;color:#f6cd80}
 .vd-intro p{color:#adb5c7;font:400 1.08rem/1.7 system-ui;letter-spacing:0}
-.vd-intro svg{width:94%;opacity:.76;transform:rotate(-5deg);margin-top:12px}
+.vd-intro .vd-pitch{aspect-ratio:450/176;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20450%20176%22%20aria-hidden%3D%22true%22%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22%23e9ba6c%22%20stroke-width%3D%221.7%22%3E%20%3Cpath%20d%3D%22M68%2028%20H391%20L446%20165%20H5%20Z%20M229%2028%20V165%20M48%2072%20H101%20L84%20126%20H23%20M409%2072%20H355%20L375%20126%20H431%22%2F%3E%20%3Cellipse%20cx%3D%22229%22%20cy%3D%2290%22%20rx%3D%2251%22%20ry%3D%2234%22%2F%3E%20%3Cpath%20d%3D%22M89%20124%20Q199%2040%20292%2080%20T387%2085%22%20stroke-dasharray%3D%225%206%22%2F%3E%20%3Ccircle%20cx%3D%2289%22%20cy%3D%22124%22%20r%3D%227%22%20fill%3D%22%23f8ce78%22%2F%3E%3Ccircle%20cx%3D%22387%22%20cy%3D%2285%22%20r%3D%228%22%20fill%3D%22%23f8ce78%22%2F%3E%20%3C%2Fg%3E%3C%2Fsvg%3E") center/contain no-repeat;width:94%;opacity:.76;transform:rotate(-5deg);margin-top:12px}
 .st-key-v4_login{background:linear-gradient(145deg,#1b1f28,#14171e);border:1px solid #343942;border-radius:20px;box-shadow:0 15px 46px #0003;color:#f7f8fc;color-scheme:dark;padding:clamp(20px,3vw,34px)}
 .st-key-v4_login [role="radiogroup"]{background:#101218;display:flex;flex-wrap:nowrap;gap:4px;border-radius:12px;padding:4px;width:100%}
 .st-key-v4_login [role="radiogroup"] label{display:flex;flex:1;justify-content:center;align-items:center;min-height:45px;margin:0;border:1px solid transparent;border-radius:9px;cursor:pointer}
-.st-key-v4_login [role="radiogroup"] label>div:first-child:not(:has(p)){position:absolute;opacity:0;width:1px;height:1px}
+.st-key-v4_login [role="radiogroup"] label>:first-child:not(:has(p)){position:absolute;opacity:0;width:1px;height:1px}
 .st-key-v4_login [role="radiogroup"] label:has(input:checked){background:#382e21;border-color:#8a6937}
 .st-key-v4_login [role="radiogroup"] label:has(input:checked) p{color:#ffda8f;font-weight:700}
 .st-key-v4_login h3{font-size:1.48rem;padding:0;color:white}

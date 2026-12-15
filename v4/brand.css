@@ -1,6 +1,7 @@
 .vd-brandbar,.vd-brand{display:flex;align-items:center;gap:12px}
 .vd-brandbar{justify-content:space-between;border-bottom:1px solid #303642;padding:12px 0 20px;margin-bottom:6px}
 .vd-brand{font:900 1.45rem/1.14 system-ui,sans-serif;color:#f7f8fc;letter-spacing:.04em;transform:skew(-5deg)}
+.vd-sigil{display:block;width:48px;aspect-ratio:56/46;background:linear-gradient(155deg,#fff0b9 25%,#f6ce77 60%,#b1762b);clip-path:polygon(0% 11%,24% 11%,40% 54%,68% 11%,96% 11%,38% 96%)}
 .vd-brand small{display:block;color:#f6cd80;font:bold .76rem Arial;letter-spacing:.215em;margin-top:4px}
 .vd-brandbar>span{letter-spacing:.06em;color:#f6cd80;font-size:.875rem;font-weight:650;border:1px solid #605132;background:#282219;padding:5px 10px;border-radius:8px}
-@media(max-width:520px){.vd-brand{font-size:1.2rem;gap:6px}.vd-brand svg{width:34px}.vd-brandbar>span{font-size:.82rem;letter-spacing:0}.vd-brandbar{gap:4px}}
+@media(max-width:520px){.vd-brand{font-size:1.2rem;gap:6px}.vd-brand .vd-sigil{width:34px}.vd-brandbar>span{font-size:.82rem;letter-spacing:0}.vd-brandbar{gap:4px}}
