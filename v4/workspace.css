@@ -7,7 +7,7 @@
 .st-key-v4_member_navigation{max-width:38rem;margin-inline:auto}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"]{display:flex;flex-wrap:wrap;gap:8px;width:100%;padding:5px;background:#101218;border:1px solid #292d36;border-radius:14px}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label{flex:1;justify-content:center;margin:0;min-height:44px;border:1px solid transparent;border-radius:10px;white-space:nowrap;cursor:pointer}
-:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label>div:first-child{position:absolute;width:1px;height:1px;opacity:0}
+:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label>:first-child:not(:has(p)){position:absolute;width:1px;height:1px;opacity:0}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label p{color:#b6bfd0;font-weight:650}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label:has(input:checked){background:#382e21;border-color:#8a6937}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label:has(input:checked) p{color:#ffda8f}

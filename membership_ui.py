@@ -71,17 +71,11 @@ def login(st, brand):
               <div>DALI SPORTS　 /　 賽事中心</div>
               <h1>掌握每一場<br><em>開賽前的變化。</em></h1>
               <p>提前看賽程，賽前補齊資料。<br>從會員賽事卡到管理後台，使用同一個入口。</p>
-              <svg viewBox="0 0 450 176" aria-hidden="true">
-                <g fill="none" stroke="#e9ba6c" stroke-width="1.7">
-                <path d="M68 28 H391 L446 165 H5 Z M229 28 V165 M48 72 H101 L84 126 H23 M409 72 H355 L375 126 H431"/>
-                <ellipse cx="229" cy="90" rx="51" ry="34"/>
-                <path d="M89 124 Q199 40 292 80 T387 85" stroke-dasharray="5 6"/>
-                <circle cx="89" cy="124" r="7" fill="#f8ce78"/><circle cx="387" cy="85" r="8" fill="#f8ce78"/>
-                </g></svg></div>""")
+              <div class="vd-pitch" aria-hidden="true"></div></div>""")
         with form:
             panel = st.container(key="v4_login")
     with panel:
-        kind = st.radio("登入身分", ["會員", "管理員"], horizontal=True, label_visibility="collapsed")
+        kind = st.radio("登入身分", ["會員", "管理員"], horizontal=True, label_visibility="collapsed", width="stretch")
         login_id, device = "", None
         if kind == "會員":
             st.subheader("會員登入")

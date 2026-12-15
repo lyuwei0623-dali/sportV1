@@ -203,7 +203,7 @@ def _member_page(store, member_info=None) -> None:
     if isinstance(store, SupabaseSnapshotStore) and member_cards_enabled():
         with st.container(key="v4_member_navigation"):
             layout = st.radio("會員檢視", ["賽事卡", "歷史快照表格"], horizontal=True,
-                              key="v4_card_view_mode", label_visibility="collapsed")
+                              key="v4_card_view_mode", label_visibility="collapsed", width="stretch")
         if layout == "賽事卡":
             from v4_members import member_html
             try:
@@ -240,7 +240,7 @@ def _admin_page(store, storage_label: str) -> None:
     controls, report = st.columns([1, 1.22], gap="medium")
     with controls, st.container(key="v4_snapshot_filters", border=True):
         st.header("快照工作台")
-        sport_label = st.radio("管理項目", ["MLB", "NBA", "歐洲足球"], horizontal=True, key="admin_sport")
+        sport_label = st.radio("管理項目", ["MLB", "NBA", "歐洲足球"], horizontal=True, key="admin_sport", width="stretch")
         sport = {"MLB": "mlb", "NBA": "nba", "歐洲足球": "football"}[sport_label]
         selected = st.date_input("快照查詢日（抓取隔日全天賽事）", _taiwan_day(), key="admin_day")
         st.caption(session_label(selected))
