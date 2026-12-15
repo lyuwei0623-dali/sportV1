@@ -32,7 +32,7 @@ TZ_TAIPEI = ZoneInfo("Asia/Taipei")
 SECRET_NAMES = (
     "APP_ADMIN_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
     "API_FOOTBALL_KEY", "API_FOOTBALL_INCLUDE_INJURIES", "THE_ODDS_API_KEY", "ODDS_API_KEY", "ODDS_REGIONS", "REQUIRE_SUPABASE",
-    "V4_MEMBER_VIEW", "V4_SNAPSHOT_RESCUE",
+    "V4_MEMBER_LEGACY_ONLY", "V4_SNAPSHOT_RESCUE",
 )
 
 
@@ -197,19 +197,30 @@ def _v4_feed(endpoint, day_key, _store):
 
 
 def _member_page(store, member_info=None) -> None:
-    if os.environ.get("V4_MEMBER_VIEW") == "1" and st.toggle("V4.0 賽事卡", value=True):
-        from v4_members import member_html
-        from storage import SupabaseSnapshotStore
-        if not isinstance(store, SupabaseSnapshotStore):
-            raise StorageError("V4 需永久快照資料庫。", code="STORAGE_CONFIG")
-        st.caption("台灣 12:00 起排程更新隔日賽事，可能延遲。日期列為實際比賽日，保存後畫面快取最長 3 分鐘。")
-        feed = _v4_feed(store.base, _taiwan_day(), store)
-        if member_info is not None:
-            # Revalidate after a potentially slow network read, even on a cache hit.
-            member_info = require_active_member(st, MemberRepository(store), show_caption=False)
-        st.iframe(member_html(feed, (member_info or {}).get("expires_at")), height=840)
-        return
-    _brand()
+    from storage import SupabaseSnapshotStore
+    from v4_workspace import member_cards_enabled
+
+    if isinstance(store, SupabaseSnapshotStore) and member_cards_enabled():
+        with st.container(key="v4_member_navigation"):
+            st.html(Path(__file__).with_name("v4") / "workspace.css")
+            layout = st.radio("會員檢視", ["賽事卡", "歷史快照表格"], horizontal=True,
+                              key="member_view_mode")
+        if layout == "賽事卡":
+            from v4_members import member_html
+            st.caption("賽事卡依台灣實際比賽日顯示，提供最近 30 天至明天；更早的資料可切換「歷史快照表格」。")
+            try:
+                feed = _v4_feed(store.base, _taiwan_day(), store)
+            except StorageError as exc:
+                _storage_error(exc, "member")
+                st.info("賽事卡讀取未完成，可改用上方「歷史快照表格」查詢單日。")
+                return
+            if member_info is not None:
+                # Revalidate after a potentially slow network read, even on a cache hit.
+                member_info = require_active_member(st, MemberRepository(store), show_caption=False)
+            st.iframe(member_html(feed, (member_info or {}).get("expires_at")),
+                      alt="維大力體育 V4.0 賽事卡與戰績")
+            return
+    st.subheader("歷史快照查詢")
     st.caption("每日台灣時間中午 12:00 開始更新賽事，儲存完成後即可查詢；人工校正版優先顯示。")
     st.caption("選擇查詢日後，顯示隔日台灣時間 00:00～23:59 的賽事。")
     st.caption("排程或資料來源可能延遲，請以所選快照的實際建立時間為準。")
@@ -226,16 +237,19 @@ def _member_page(store, member_info=None) -> None:
 
 
 def _admin_page(store, storage_label: str) -> None:
-    _brand()
     st.caption(f"儲存狀態：{storage_label}")
     if hasattr(store, "check_read_access"):
         # No provider calls or snapshot writes before this zero-row read probe.
         store.check_read_access()
         st.caption("資料庫唯讀端點檢查通過；不代表寫入權限或既有快照可見性已驗證。")
-    sport_label = st.radio("管理項目", ["MLB", "NBA", "歐洲足球"], horizontal=True, key="admin_sport")
+    with st.container(key="v4_snapshot_filters", border=True):
+        filters, calendar = st.columns((3, 2), vertical_alignment="center")
+        with filters:
+            sport_label = st.radio("管理項目", ["MLB", "NBA", "歐洲足球"], horizontal=True, key="admin_sport")
+        with calendar:
+            selected = st.date_input("快照查詢日（抓取隔日全天賽事）", _taiwan_day(), key="admin_day")
+        st.caption(session_label(selected))
     sport = {"MLB": "mlb", "NBA": "nba", "歐洲足球": "football"}[sport_label]
-    selected = st.date_input("快照查詢日（抓取隔日全天賽事）", _taiwan_day(), key="admin_day")
-    st.caption(session_label(selected))
     day = selected.isoformat()
     st.info("後台抓取賽程、球隊資料與盤口／賠率。已開賽的預測鎖定；缺線不當實盤。模型目前未完成樣本外校準，顯示估計機率與 PASS，不宣稱已驗證優勢。")
     if st.button(f"建立並保存 {sport_label} 自動快照", type="primary"):
@@ -258,8 +272,17 @@ def _admin_page(store, storage_label: str) -> None:
     automatic = store.get_automatic_snapshot(sport, day)
     if automatic:
         automatic = filter_snapshot_window(automatic)
+        health = snapshot_health(automatic)
+        with st.container(key="v4_snapshot_summary", border=True):
+            st.subheader("當日快照概況")
+            cards = st.columns(3)
+            for card, label, value in zip(cards, ("已保存賽事", "有模型預測", "有盤口資料"),
+                                          (len(automatic["events"]),
+                                           sum(bool(it.get("projection")) for it in automatic["events"]),
+                                           sum(bool(it.get("market")) for it in automatic["events"]))):
+                card.metric(label, value)
         with st.expander("資料健康檢查與追蹤"):
-            for label,value in snapshot_health(automatic).items():
+            for label,value in health.items():
                 st.write(f"{label}：{value}")
             st.caption("會員仍讀保存的快照；不是背景即時更新。新增版本保留首筆及最近29次紀錄，已開賽預測不覆蓋。")
         st.divider()
@@ -305,6 +328,8 @@ def _admin_page(store, storage_label: str) -> None:
             except Exception as exc:
                 st.session_state["last_diagnostic"] = record("settlement",sport=sport,error=exc)
                 st.error("本次回查未完成；既有快照沒有被覆蓋。請稍後再試。")
+    else:
+        st.info("此項目與查詢日沒有自動快照。可切換日期，或使用上方按鈕建立。")
     with st.expander("資料來源與安全規則"):
         st.write("MLB：MLB Stats API（球隊打擊／投球、預定先發）＋ The Odds API（讓分／大小線）。")
         st.write("NBA：ESPN（賽程、球隊得失分與賽季勝率）＋ The Odds API（讓分／大小線）。")
@@ -352,7 +377,8 @@ def main() -> None:
     try:
         store, storage_label = create_store()
         if role == "admin":
-            page = st.radio("功能", ["管理快照", "會員畫面預覽", "會員管理", "V4 驗收"], horizontal=True)
+            from v4_workspace import admin_navigation
+            page = admin_navigation(st)
             if page == "管理快照":
                 _admin_page(store, storage_label)
             elif page == "會員管理":

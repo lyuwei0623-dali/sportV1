@@ -153,6 +153,7 @@ def member_html(feed, expires_at=None):
     data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     page = asset("index.html").replace("會員預覽", "會員專區").replace(
         "示範資料，非即時賽事或真實績效", "會員唯讀快照 · 各場以保存時間為準")
+    page = page.replace("<body>", '<body class="vd-connected">')
     page = page.replace('<link rel="stylesheet" href="style.css">', "<style>" + asset("style.css") + "</style>")
     for filename in ("art.js", "app.js"):
         page = page.replace(f'<script src="{filename}"></script>', "<script>" + asset(filename) + "</script>")

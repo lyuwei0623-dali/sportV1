@@ -52,14 +52,35 @@
 .st-key-v4_login h2 { color: #fff3de; margin: .35rem 0 0; padding: 0; font-size: 1.2rem; }
 .st-key-v4_login label, .st-key-v4_login p, .st-key-v4_login [data-testid="stCaptionContainer"] * { color: #eeedf2; }
 .st-key-v4_login [data-testid="stCaptionContainer"] * { color: #c0c2d0; }
-.st-key-v4_login [data-baseweb="input"], .st-key-v4_login [data-baseweb="base-input"] {
-  color: #f7f3ea;
-  background: #0e111a;
-  border-color: #6e6b79;
+/* Streamlit injects its own BaseWeb backgrounds after this stylesheet.
+   Set the actual painting surfaces as well as the input, not just the wrapper. */
+.st-key-v4_login [data-testid="stTextInputRootElement"],
+.st-key-v4_login [data-testid="stTextInput"] [data-baseweb="input"],
+.st-key-v4_login [data-testid="stTextInput"] [data-baseweb="base-input"] {
+  color: #fcf4e3 !important;
+  background: #0e111a !important;
+  border-color: #837765;
   border-radius: .7rem;
 }
-.st-key-v4_login input { color: #fcf4e3; min-height: 2.75rem; }
-.st-key-v4_login input::placeholder { color: #a7a7b5; opacity: 1; }
+.st-key-v4_login [data-testid="stTextInput"] input {
+  color: #fcf4e3 !important;
+  -webkit-text-fill-color: #fcf4e3 !important;
+  caret-color: #ffda93;
+  background-color: #0e111a !important;
+  min-height: 2.75rem;
+}
+.st-key-v4_login [data-testid="stTextInput"] input::placeholder {
+  color: #a7a7b5;
+  -webkit-text-fill-color: #a7a7b5 !important;
+  opacity: 1;
+}
+.st-key-v4_login [data-testid="stTextInput"] input:-webkit-autofill {
+  box-shadow: 0 0 0 1000px #0e111a inset;
+}
+.st-key-v4_login [data-testid="stTextInput"] [role="checkbox"],
+.st-key-v4_login [data-testid="stTextInput"] button { color: #efd090 !important; }
+.st-key-v4_login [data-testid="stTextInput"] [role="checkbox"] svg,
+.st-key-v4_login [data-testid="stTextInput"] button svg { fill: currentColor; }
 .st-key-v4_login input:focus-visible, .st-key-v4_login button:focus-visible,
 .st-key-v4_login [role="radiogroup"] label:focus-within { outline: 2px solid #ffda93; outline-offset: 2px; }
 .st-key-v4_login button[kind="primary"], .st-key-v4_login button[data-testid="stBaseButton-primary"] {

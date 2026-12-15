@@ -21,6 +21,8 @@ class AppSmoke(unittest.TestCase):
                 at.radio[0].set_value("管理員").run();at.text_input[0].set_value("test-admin-only");at.button[0].click().run()
                 self.assertEqual(len(at.exception),0)
                 self.assertEqual(at.session_state["role"],"admin")
+                self.assertTrue(any(x.value == "快照工作台" for x in at.header))
+                self.assertTrue(any("維大力體育管理中心" in x.proto.body for x in at.get("html")))
                 os.environ["APP_ADMIN_PASSWORD"]="rotated-test-admin"
                 at.run()
                 self.assertEqual(at.radio[0].label,"登入身分")
