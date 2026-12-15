@@ -3,6 +3,7 @@ import os
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from pathlib import Path
 
 from auth import credential_version, verify_password
 from device_binding import browser_device
@@ -60,17 +61,30 @@ def login(st, brand):
             return "member"
         clear_member(st)
         st.warning("會員資格已到期、停用或登入已失效，請重新登入或聯絡管理員。")
-    brand()
-    kind = st.radio("登入身分", ["會員", "管理員"], horizontal=True)
-    login_id, device = "", None
-    if kind == "會員":
-        st.caption("使用管理員提供的會員編號及專屬密碼；首次登入綁定此瀏覽器。舊共用密碼不再適用。")
-        login_id = st.text_input("會員編號", placeholder="8 碼會員編號或原有 VD- 編號")
-        device = browser_device()
-        if not device:
-            st.info("請允許瀏覽器網站儲存；準備完成後即可登入。")
-    password = st.text_input("登入密碼", type="password")
-    if st.button("登入", type="primary", disabled=kind == "會員" and not device):
+    css = Path(__file__).resolve().with_name("v4") / "login.css"
+    with st.container(key="v4_login"):
+        st.html(css)
+        st.html("""<header class="vd-login-hero">
+          <span class="vd-login-monogram" aria-hidden="true">V</span>
+          <div><div class="vd-login-kicker">DALI SPORTS · V4.0 · 賽前快照版</div><h1>維大力體育</h1></div>
+        </header>""")
+        kind = st.radio("登入身分", ["會員", "管理員"], horizontal=True)
+        login_id, device = "", None
+        if kind == "會員":
+            st.subheader("會員登入")
+            st.caption("輸入管理員提供的編號與密碼。新編號為 8 碼，舊 VD- 編號照常使用。")
+            login_id = st.text_input("會員編號", placeholder="輸入 8 碼或原有編號")
+            device = browser_device()
+            if not device:
+                st.info("等待瀏覽器識別。請允許網站儲存，首次登入會綁定這個瀏覽器。")
+        else:
+            st.subheader("管理員登入")
+            st.caption("使用原有管理員密碼，進入快照與會員管理。")
+        password = st.text_input("登入密碼", type="password",
+                                 key="v4_member_password" if kind == "會員" else "v4_admin_password")
+        submitted = st.button("登入", type="primary", width="stretch", disabled=kind == "會員" and not device)
+        if not submitted:
+            st.stop()
         if time.time() < st.session_state.get("login_retry_after", 0):
             st.error("嘗試次數過多，請稍候一分鐘再試。")
             st.stop()
@@ -116,7 +130,7 @@ def member_management(st, repo):
         st.error("僅管理員可操作會員管理。")
         st.stop()
     st.subheader("會員管理")
-    st.caption("新編號與新密碼各 8 碼；原帳密仍有效。開通七天，到期自動停止存取。裝置綁定指瀏覽器，不是不可複製的硬體鎖。")
+    st.caption("新會員的編號與密碼各 8 碼。開通起算七天；首次登入綁定瀏覽器，到期自動停止存取。")
     page = int(st.number_input("會員清單頁碼", min_value=1, value=1, step=1))
     data = repo.overview(page - 1)
     columns = st.columns(4)

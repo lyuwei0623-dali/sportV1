@@ -1,0 +1,99 @@
+/* Applied only while the V4 native Streamlit login is mounted. */
+.stApp:has(.st-key-v4_login) {
+  background: radial-gradient(ellipse at 50% 0%, #2c2219 0, #12151d 43%, #0b0e15 76%);
+}
+.stApp:has(.st-key-v4_login) [data-testid="stMainBlockContainer"] {
+  width: min(100%, 38rem);
+  padding: clamp(2.8rem, 8dvh, 6rem) clamp(.85rem, 4vw, 2rem) 2.2rem;
+}
+.st-key-v4_login {
+  color-scheme: dark;
+  border: 1px solid #60513a;
+  border-radius: 1.4rem;
+  background: linear-gradient(150deg, #191b24, #11141d 74%);
+  padding: clamp(1rem, 4vw, 2.1rem);
+  box-shadow: 0 20px 64px #05070b9c;
+  color: #f6f2eb;
+}
+.st-key-v4_login .vd-login-hero {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  padding: .25rem 0 .9rem;
+  min-width: 0;
+}
+.st-key-v4_login .vd-login-monogram {
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: .95rem;
+  color: #24190c;
+  background: linear-gradient(155deg, #ffebb0, #c98e3d);
+  font-weight: 900;
+  font-size: 1.5rem;
+  flex: none;
+}
+.st-key-v4_login .vd-login-kicker {
+  color: #efd090;
+  font-size: .72rem;
+  letter-spacing: .13em;
+  font-weight: 750;
+  margin: 0 0 .28rem;
+}
+.st-key-v4_login .vd-login-hero h1 {
+  color: #fff4de;
+  font-size: clamp(1.6rem, 6vw, 2.12rem);
+  font-weight: 760;
+  line-height: 1.12;
+  margin: 0;
+  padding: 0;
+}
+.st-key-v4_login h2 { color: #fff3de; margin: .35rem 0 0; padding: 0; font-size: 1.2rem; }
+.st-key-v4_login label, .st-key-v4_login p, .st-key-v4_login [data-testid="stCaptionContainer"] * { color: #eeedf2; }
+.st-key-v4_login [data-testid="stCaptionContainer"] * { color: #c0c2d0; }
+/* Streamlit injects its own BaseWeb backgrounds after this stylesheet.
+   Set the actual painting surfaces as well as the input, not just the wrapper. */
+.st-key-v4_login [data-testid="stTextInputRootElement"],
+.st-key-v4_login [data-testid="stTextInput"] [data-baseweb="input"],
+.st-key-v4_login [data-testid="stTextInput"] [data-baseweb="base-input"] {
+  color: #fcf4e3 !important;
+  background: #0e111a !important;
+  border-color: #837765;
+  border-radius: .7rem;
+}
+.st-key-v4_login [data-testid="stTextInput"] input {
+  color: #fcf4e3 !important;
+  -webkit-text-fill-color: #fcf4e3 !important;
+  caret-color: #ffda93;
+  background-color: #0e111a !important;
+  min-height: 2.75rem;
+}
+.st-key-v4_login [data-testid="stTextInput"] input::placeholder {
+  color: #a7a7b5;
+  -webkit-text-fill-color: #a7a7b5 !important;
+  opacity: 1;
+}
+.st-key-v4_login [data-testid="stTextInput"] input:-webkit-autofill {
+  box-shadow: 0 0 0 1000px #0e111a inset;
+}
+.st-key-v4_login [data-testid="stTextInput"] [role="checkbox"],
+.st-key-v4_login [data-testid="stTextInput"] button { color: #efd090 !important; }
+.st-key-v4_login [data-testid="stTextInput"] [role="checkbox"] svg,
+.st-key-v4_login [data-testid="stTextInput"] button svg { fill: currentColor; }
+.st-key-v4_login input:focus-visible, .st-key-v4_login button:focus-visible,
+.st-key-v4_login [role="radiogroup"] label:focus-within { outline: 2px solid #ffda93; outline-offset: 2px; }
+.st-key-v4_login button[kind="primary"], .st-key-v4_login button[data-testid="stBaseButton-primary"] {
+  min-height: 2.75rem;
+  color: #211708;
+  border: 1px solid #fada91;
+  border-radius: .72rem;
+  background: linear-gradient(120deg, #ffe3a0, #dba951);
+  font-weight: 750;
+}
+.st-key-v4_login button[kind="primary"] p, .st-key-v4_login button[data-testid="stBaseButton-primary"] p { color: inherit; }
+.st-key-v4_login button:disabled { opacity: .62; }
+@media (max-width: 460px) {
+  .st-key-v4_login .vd-login-hero { gap: .7rem; }
+  .st-key-v4_login .vd-login-monogram { width: 2.5rem; height: 2.5rem; border-radius: .75rem; }
+}

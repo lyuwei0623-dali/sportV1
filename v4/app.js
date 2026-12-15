@@ -77,7 +77,7 @@ function card(g){
  const [a,h]=[teams[g.a],teams[g.h]],soc=sport(g)==='歐洲足球', scores=g.final||(soc?g.correct:g.score),fav=saved.has(g.id);
  const team=(id,t,role)=>`<div class="team">${badge(id)}<h3>${t[0]}</h3><small>${role}隊</small></div>`;
  return `<article class="game" style="--a:${a[1]};--h:${h[1]}"><div class="gamehead">${leagueIcon(g.league)}<b>${g.league}</b><i></i>${icon('clock',16)} ${mm(g.day)}　${g.t}<span class="status ${g.final?'done':''}">${g.final?'已完賽':g.started?'待核對':'未開賽'}</span>${btn('data-star="'+g.id+'" aria-pressed="'+fav+'"',icon('star',22,fav),fav?'fav':'',fav?'取消收藏':'收藏賽事')}</div>
- <div class="arena">${team(g.a,a,'客')}<div class="numbers"><small>${g.final?'最終比分':'預估比分'}</small><div>${scores?.[0]??'—'} <span>:</span> ${scores?.[1]??'—'}</div><small>${g.final?'賽前預估 '+((soc?g.correct:g.score)?.join(' : ')||'—'):!scores?'資料不足':soc?'比分機率 '+pct(g.chance):'模型預測'}</small></div>${team(g.h,h,'主')}</div>
+ <div class="arena">${team(g.a,a,'客')}<div class="numbers"><small>${g.final?'最終比分':'預估比分'}</small><div>${scores?.[0]??'—'} <span>:</span> ${scores?.[1]??'—'}</div><small>${g.final?'賽前預估 '+((soc?g.correct:g.score)?.join(' : ')||'—'):!scores?(g.schedule_seen_pregame&&!g.started?'已收錄，等候模型':'資料不足'):soc?'比分機率 '+pct(g.chance):'模型預測'}</small></div>${team(g.h,h,'主')}</div>
  <div class="chance">${g.odds?`<div class="legend"><b>${g.odds[0].toFixed(1)}%</b>${soc?'和局 '+g.odds[1].toFixed(1)+'%':'勝率預估'}<b>${g.odds[2].toFixed(1)}%</b></div><div class="linebar">${g.odds.map(x=>'<i style="flex:'+x+'"></i>').join('')}</div>`:'尚無賽果機率'}</div>
  <div class="picks">${g.picks.map((p,i)=>p[2]===null?'<div class="pick"><small>'+markets[i]+'</small><strong>資料不足</strong></div>':`<div class="pick ${p[3]||''}"><small>${['勝率最高','讓分過盤率','大小過盤率'][i]}</small><strong>${label(p,g)}</strong><b>${p[2].toFixed(1)}<small>%</small></b>${p[3]?'<em>'+result[p[3]]+'</em>':p[4]==='model_reference'?'<em class="ref">參考線</em>':''}</div>`).join('')}</div>
  <details><summary>賽事詳情 ${icon('down',16)}</summary><div class="inside"><p>預估${soc?'進球':'得分'}（客／主）　${g.score?.join(' ／ ')||'資料不足'}</p>
@@ -135,7 +135,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  let top=false,target='';
  if('close'in d){modal.close();return}
- if('notice'in d)return show(live?'<h2>會員公告</h2><p>每日台灣時間中午 12:00 開始更新隔日賽事。日期列以實際比賽日為準，請以快照時間為準。模型未完成樣本外驗證，所有訊號維持 PASS。</p>':'<h2>會員公告</h2><p>本次開放 V4.0 版面預覽，示範日為 2026/12/15，跨季賽事僅供操作測試。</p><p>日期列顯示比賽日。正式版預計每天台灣中午 12:00 開始更新隔日賽事，實際以快照建立時間為準。</p>');
+ if('notice'in d)return show(live?'<h2>會員公告</h2><p>每日台灣時間中午 12:00 排程更新隔日賽事，部分賽程可能提前收錄。日期列以實際比賽日為準，請以快照時間為準。模型未完成樣本外驗證，所有訊號維持 PASS。</p>':'<h2>會員公告</h2><p>本次開放 V4.0 版面預覽，示範日為 2026/12/15，跨季賽事僅供操作測試。</p><p>日期列顯示比賽日。正式版預計每天台灣中午 12:00 開始更新隔日賽事，實際以快照建立時間為準。</p>');
  if('calendar'in d){month=day.slice(0,7);return show(calendar())}
  if('month'in d){let m=dayAt(month+'-01',+d.month===1?32:-1).slice(0,7);if(m<first.slice(0,7)||m>last.slice(0,7))return;month=m;if(modal.open)return show(calendar());}
  if('page'in d){page=+d.page;month=historyDay.slice(0,7);top=true}

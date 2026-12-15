@@ -145,8 +145,8 @@ for(let i=0;i<5;i++){
         self.store._request.assert_not_called()
         fetch.assert_not_called()
 
-    @patch.dict(os.environ, V4_MEMBER_VIEW="1")
-    def test_existing_guard_controls_iframe(self):
+    @patch.dict(os.environ, V4_MEMBER_VIEW="0", V4_MEMBER_LEGACY_ONLY="0")
+    def test_v4_default_ignores_old_preview_flag_and_preserves_guard(self):
         code = """
 import streamlit as st
 from app import _guarded_member_page
@@ -174,3 +174,29 @@ _guarded_member_page(store)
             self.assertFalse(app.error)
             self.assertFalse(app.exception)
             self.assertTrue(app.get("iframe"))
+
+    @patch.dict(os.environ, V4_MEMBER_VIEW="0", V4_MEMBER_LEGACY_ONLY="0")
+    def test_admin_preview_default_and_explicit_archive_and_rollback(self):
+        code = """
+from app import _member_page
+from storage import SupabaseSnapshotStore
+from unittest.mock import Mock
+store = Mock(spec=SupabaseSnapshotStore)
+store.base = "fixture"
+store.get_member_snapshot.return_value = (None, "")
+_member_page(store)
+"""
+        with patch("app._v4_feed", return_value=member_data([self.row], self.f.now)) as reader:
+            at = AppTest.from_string(code).run()
+            self.assertEqual(at.radio[0].value, "賽事卡")
+            self.assertTrue(at.get("iframe"))
+            reader.assert_called_once()
+            at.radio[0].set_value("歷史快照表格").run()
+            self.assertTrue(at.date_input)
+            self.assertFalse(at.get("iframe"))
+            reader.assert_called_once()
+            os.environ["V4_MEMBER_LEGACY_ONLY"] = "1"
+            at = AppTest.from_string(code).run()
+            self.assertTrue(at.date_input)
+            self.assertFalse(at.get("iframe"))
+            reader.assert_called_once()
