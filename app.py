@@ -202,12 +202,10 @@ def _member_page(store, member_info=None) -> None:
 
     if isinstance(store, SupabaseSnapshotStore) and member_cards_enabled():
         with st.container(key="v4_member_navigation"):
-            st.html(Path(__file__).with_name("v4") / "workspace.css")
             layout = st.radio("會員檢視", ["賽事卡", "歷史快照表格"], horizontal=True,
-                              key="member_view_mode")
+                              key="v4_card_view_mode", label_visibility="collapsed")
         if layout == "賽事卡":
             from v4_members import member_html
-            st.caption("賽事卡依台灣實際比賽日顯示，提供最近 30 天至明天；更早的資料可切換「歷史快照表格」。")
             try:
                 feed = _v4_feed(store.base, _taiwan_day(), store)
             except StorageError as exc:
@@ -237,50 +235,42 @@ def _member_page(store, member_info=None) -> None:
 
 
 def _admin_page(store, storage_label: str) -> None:
-    st.caption(f"儲存狀態：{storage_label}")
     if hasattr(store, "check_read_access"):
-        # No provider calls or snapshot writes before this zero-row read probe.
         store.check_read_access()
-        st.caption("資料庫唯讀端點檢查通過；不代表寫入權限或既有快照可見性已驗證。")
-    with st.container(key="v4_snapshot_filters", border=True):
-        filters, calendar = st.columns((3, 2), vertical_alignment="center")
-        with filters:
-            sport_label = st.radio("管理項目", ["MLB", "NBA", "歐洲足球"], horizontal=True, key="admin_sport")
-        with calendar:
-            selected = st.date_input("快照查詢日（抓取隔日全天賽事）", _taiwan_day(), key="admin_day")
+    controls, report = st.columns([1, 1.22], gap="medium")
+    with controls, st.container(key="v4_snapshot_filters", border=True):
+        st.header("快照工作台")
+        sport_label = st.radio("管理項目", ["MLB", "NBA", "歐洲足球"], horizontal=True, key="admin_sport")
+        sport = {"MLB": "mlb", "NBA": "nba", "歐洲足球": "football"}[sport_label]
+        selected = st.date_input("快照查詢日（抓取隔日全天賽事）", _taiwan_day(), key="admin_day")
         st.caption(session_label(selected))
-    sport = {"MLB": "mlb", "NBA": "nba", "歐洲足球": "football"}[sport_label]
-    day = selected.isoformat()
-    st.info("後台抓取賽程、球隊資料與盤口／賠率。已開賽的預測鎖定；缺線不當實盤。模型目前未完成樣本外校準，顯示估計機率與 PASS，不宣稱已驗證優勢。")
-    if st.button(f"建立並保存 {sport_label} 自動快照", type="primary"):
-        try:
-            with st.spinner("正在建立快照…"):
-                builders = {"mlb": build_mlb_snapshot, "nba": build_nba_snapshot, "football": build_football_snapshot}
-                snapshot = builders[sport](selected)
-                save_snapshot(store, snapshot)
-                st.session_state["last_diagnostic"] = record("snapshot",sport=sport,event_count=len(snapshot.events))
-            st.success(f"已保存 {len(snapshot.events)} 場 {sport_label} 自動快照。若已有人工發布版，會員仍優先讀取人工版；下方預覽顯示會員目前讀取內容。")
-        except ProviderError as exc:
-            st.session_state["last_diagnostic"] = record("snapshot",sport=sport,error=exc)
-            st.error(str(exc))
-        except StorageError as exc:
-            st.session_state["last_diagnostic"] = record("storage",sport=sport,error=exc)
-            st.error(str(exc))
-        except Exception as exc:
-            st.session_state["last_diagnostic"] = record("snapshot",sport=sport,error=exc)
-            st.error("本次建立未完成；既有快照沒有被覆蓋。請稍後再試或檢查資料來源設定。")
+        day = selected.isoformat()
+        if st.button(f"建立並保存 {sport_label} 自動快照", type="primary", width="stretch"):
+            try:
+                with st.spinner("正在建立快照…"):
+                    builders = {"mlb": build_mlb_snapshot, "nba": build_nba_snapshot, "football": build_football_snapshot}
+                    snapshot = builders[sport](selected)
+                    save_snapshot(store, snapshot)
+                    st.session_state["last_diagnostic"] = record("snapshot",sport=sport,event_count=len(snapshot.events))
+                st.success(f"已保存 {len(snapshot.events)} 場 {sport_label} 自動快照。若已有人工發布版，會員仍優先讀取人工版；下方預覽顯示會員目前讀取內容。")
+            except ProviderError as exc:
+                st.session_state["last_diagnostic"] = record("snapshot",sport=sport,error=exc)
+                st.error(str(exc))
+            except StorageError as exc:
+                st.session_state["last_diagnostic"] = record("storage",sport=sport,error=exc)
+                st.error(str(exc))
+            except Exception as exc:
+                st.session_state["last_diagnostic"] = record("snapshot",sport=sport,error=exc)
+                st.error("本次建立未完成；既有快照沒有被覆蓋。請稍後再試或檢查資料來源設定。")
+        st.caption("開賽後鎖定預測，人工發布版優先。模型尚未完成樣本外校準，維持 PASS。")
     automatic = store.get_automatic_snapshot(sport, day)
     if automatic:
         automatic = filter_snapshot_window(automatic)
+    with report, st.container(key="v4_snapshot_summary", border=True):
+        from v4_workspace import schedule_board
+        schedule_board(st, automatic, sport_label)
+    if automatic:
         health = snapshot_health(automatic)
-        with st.container(key="v4_snapshot_summary", border=True):
-            st.subheader("當日快照概況")
-            cards = st.columns(3)
-            for card, label, value in zip(cards, ("已保存賽事", "有模型預測", "有盤口資料"),
-                                          (len(automatic["events"]),
-                                           sum(bool(it.get("projection")) for it in automatic["events"]),
-                                           sum(bool(it.get("market")) for it in automatic["events"]))):
-                card.metric(label, value)
         with st.expander("資料健康檢查與追蹤"):
             for label,value in health.items():
                 st.write(f"{label}：{value}")
@@ -328,9 +318,8 @@ def _admin_page(store, storage_label: str) -> None:
             except Exception as exc:
                 st.session_state["last_diagnostic"] = record("settlement",sport=sport,error=exc)
                 st.error("本次回查未完成；既有快照沒有被覆蓋。請稍後再試。")
-    else:
-        st.info("此項目與查詢日沒有自動快照。可切換日期，或使用上方按鈕建立。")
     with st.expander("資料來源與安全規則"):
+        st.caption(f"儲存狀態：{storage_label}｜唯讀檢查不代表寫入權限或內容完整。")
         st.write("MLB：MLB Stats API（球隊打擊／投球、預定先發）＋ The Odds API（讓分／大小線）。")
         st.write("NBA：ESPN（賽程、球隊得失分與賽季勝率）＋ The Odds API（讓分／大小線）。")
         st.write("足球：API-Football（主客場攻守、近期狀態、傷停）＋ ESPN 公開資料備援（賽程、賽果、積分／進失球）＋ The Odds API（讓分／大小線）。")
@@ -368,11 +357,17 @@ def _guarded_member_page(store):
 
 
 def main() -> None:
-    st.set_page_config(page_title=APP_NAME, page_icon="⚾", layout="wide")
+    st.set_page_config(page_title=APP_NAME, page_icon="🏆", layout="wide")
     _load_secrets()
     from snapshot_rescue import ensure_started
     ensure_started()
     role = _login()
+    st.html(Path(__file__).with_name("v4") / "workspace.css")
+    member_exit = None
+    if role == "member":
+        member_exit = st.container(key="v4_session_bar", horizontal=True,
+                                   horizontal_alignment="distribute", vertical_alignment="center")
+        member_exit.caption("DALI SPORTS　/　V4.0 會員專區")
     store = None
     try:
         store, storage_label = create_store()
@@ -395,7 +390,7 @@ def main() -> None:
     except Exception as exc:
         report = record("render",error=exc)
         st.error(f"頁面暫時無法完成，已保留既有資料。追蹤碼：{report['id']}")
-    if st.session_state.get("role") and st.button("登出"):
+    if st.session_state.get("role") and (member_exit if member_exit is not None else st).button("登出"):
         if st.session_state.get("role") == "member" and store is not None:
             try:
                 MemberRepository(store).logout(st.session_state.get("member_session"))

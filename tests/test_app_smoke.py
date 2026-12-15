@@ -9,6 +9,19 @@ from membership import MemberError
 
 
 class AppSmoke(unittest.TestCase):
+    def test_v4_layout_is_the_native_login_not_a_demo(self):
+        with patch.dict(os.environ,{"APP_ADMIN_PASSWORD":"test-admin-only"}), patch(
+                "membership_ui.browser_device",return_value="a"*64):
+            at=AppTest.from_file(str(Path(__file__).resolve().parents[1]/"app.py")).run()
+            self.assertFalse(at.exception)
+            content="".join(x.proto.body for x in at.get("html"))
+            self.assertIn("掌握每一場",content)
+            self.assertIn("開賽前的變化",content)
+            self.assertIn("vd-brandbar",content)
+            self.assertNotIn("一鍵填入",content)
+            self.assertEqual(len(at.text_input),2)
+            self.assertEqual(at.text_input[1].proto.type,1)
+
     def test_admin_member_and_secret_rotation(self):
         with tempfile.TemporaryDirectory() as root:
             store=LocalSnapshotStore(str(Path(root)/"db"))
