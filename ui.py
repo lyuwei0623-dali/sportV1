@@ -201,6 +201,20 @@ def _style() -> str:
     .pick {border-radius:7px;padding:7px;min-width:138px}.pick small{color:#40566d}.pick.model,.pick.market_line{background:#eaf3ff;color:#174d7d}.pick.model_reference{background:#f4f1ff;color:#59408a}.pick.unavailable{background:#f1f5f9;color:#64748b}.pick.settled-won{background:#dcfce7!important;color:#166534!important;border:1px solid #86efac}.pick.settled-lost{background:#fee2e2!important;color:#991b1b!important;border:1px solid #fca5a5}.pick.settled-push{background:#fef3c7!important;color:#92400e!important;border:1px solid #fcd34d}.settlement-summary{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px}.settlement-stat{background:#f1f5f9;border-radius:8px;padding:7px 10px;color:#334155;font-size:13px}
     .warning {color:#795313;font-size:12px;max-width:230px}.member-note{color:#52677d;font-size:13px;margin:6px 0 13px}
     .snapshot.member-table {min-width:900px}.pick.compact {min-width:105px;padding:10px 8px}.compact-probability {font-size:22px;font-weight:750;line-height:1.6}.calibration-tag {font-size:11px;color:#52677d}
+    .snapshot-title {background:linear-gradient(110deg,#382e21,#1b1f28);color:#ffdc98}
+    .snapshot-wrap,.snapshot td,.snapshot th{border-color:#333a44}
+    .snapshot th {background:#20242c;color:#f6cd80}
+    .snapshot td {color:#ecf0f7;background:#14171e}
+    .snapshot tr:nth-child(even) td{background:#191d24}
+    .snapshot tr.league-row td,.snapshot tr.league-row:nth-child(even) td{background:#32291f;color:#ffda8f}
+    .snapshot .pick.model,.snapshot .pick.market_line{background:#202d3d;color:#b8dbff}
+    .snapshot .pick.model_reference{background:#302844;color:#d7c9ff}
+    .snapshot .pick.unavailable,.settlement-stat{background:#242831;color:#c9cfde}
+    .snapshot .pick small{color:inherit}
+    .snapshot .pick.settled-won{background:#123b32!important;color:#8cf1c8!important;border-color:#286552}
+    .snapshot .pick.settled-lost{background:#42232a!important;color:#ffb4b6!important;border-color:#804049}
+    .snapshot .pick.settled-push{background:#403123!important;color:#ffdd96!important;border-color:#79603b}
+    .snapshot .warning,.snapshot .calibration-tag,.member-note{color:#d1b984}
     </style>
     """
 

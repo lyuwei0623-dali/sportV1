@@ -1,55 +1,20 @@
-/* Applied only while the V4 native Streamlit login is mounted. */
-.stApp:has(.st-key-v4_login) {
-  background: radial-gradient(ellipse at 50% 0%, #2c2219 0, #12151d 43%, #0b0e15 76%);
-}
-.stApp:has(.st-key-v4_login) [data-testid="stMainBlockContainer"] {
-  width: min(100%, 38rem);
-  padding: clamp(2.8rem, 8dvh, 6rem) clamp(.85rem, 4vw, 2rem) 2.2rem;
-}
-.st-key-v4_login {
-  color-scheme: dark;
-  border: 1px solid #60513a;
-  border-radius: 1.4rem;
-  background: linear-gradient(150deg, #191b24, #11141d 74%);
-  padding: clamp(1rem, 4vw, 2.1rem);
-  box-shadow: 0 20px 64px #05070b9c;
-  color: #f6f2eb;
-}
-.st-key-v4_login .vd-login-hero {
-  display: flex;
-  align-items: center;
-  gap: .9rem;
-  padding: .25rem 0 .9rem;
-  min-width: 0;
-}
-.st-key-v4_login .vd-login-monogram {
-  display: grid;
-  place-items: center;
-  width: 3.1rem;
-  height: 3.1rem;
-  border-radius: .95rem;
-  color: #24190c;
-  background: linear-gradient(155deg, #ffebb0, #c98e3d);
-  font-weight: 900;
-  font-size: 1.5rem;
-  flex: none;
-}
-.st-key-v4_login .vd-login-kicker {
-  color: #efd090;
-  font-size: .72rem;
-  letter-spacing: .13em;
-  font-weight: 750;
-  margin: 0 0 .28rem;
-}
-.st-key-v4_login .vd-login-hero h1 {
-  color: #fff4de;
-  font-size: clamp(1.6rem, 6vw, 2.12rem);
-  font-weight: 760;
-  line-height: 1.12;
-  margin: 0;
-  padding: 0;
-}
-.st-key-v4_login h2 { color: #fff3de; margin: .35rem 0 0; padding: 0; font-size: 1.2rem; }
+.stApp:has(.st-key-v4_entry){background:radial-gradient(ellipse at 20% 43%,#242229 0%,transparent 52%),#0c0e13}
+.stApp:has(.st-key-v4_entry) [data-testid="stMainBlockContainer"]{width:min(1120px,92%);padding:3.8rem 0 2rem}
+.st-key-v4_entry{max-width:1010px;margin:clamp(1rem,7vh,6rem) auto 1rem}
+.vd-intro{color:#f6cd80;letter-spacing:.08em;font:bold .9rem/1.5 system-ui}
+.vd-intro h1{font-size:clamp(2.5rem,4vw,3.75rem);line-height:1.23;margin:20px 0;letter-spacing:.015em;padding:0;color:#f7f8fc}
+.vd-intro em{font-style:normal;color:#f6cd80}
+.vd-intro p{color:#adb5c7;font:400 1.08rem/1.7 system-ui;letter-spacing:0}
+.vd-intro svg{width:94%;opacity:.76;transform:rotate(-5deg);margin-top:12px}
+.st-key-v4_login{background:linear-gradient(145deg,#1b1f28,#14171e);border:1px solid #343942;border-radius:20px;box-shadow:0 15px 46px #0003;color:#f7f8fc;color-scheme:dark;padding:clamp(20px,3vw,34px)}
+.st-key-v4_login [role="radiogroup"]{background:#101218;display:flex;flex-wrap:nowrap;gap:4px;border-radius:12px;padding:4px;width:100%}
+.st-key-v4_login [role="radiogroup"] label{display:flex;flex:1;justify-content:center;align-items:center;min-height:45px;margin:0;border:1px solid transparent;border-radius:9px;cursor:pointer}
+.st-key-v4_login [role="radiogroup"] label>div:first-child:not(:has(p)){position:absolute;opacity:0;width:1px;height:1px}
+.st-key-v4_login [role="radiogroup"] label:has(input:checked){background:#382e21;border-color:#8a6937}
+.st-key-v4_login [role="radiogroup"] label:has(input:checked) p{color:#ffda8f;font-weight:700}
+.st-key-v4_login h3{font-size:1.48rem;padding:0;color:white}
+.st-key-v4_login [data-testid="stCaptionContainer"] p{font-size:.875rem}
+.st-key-v4_login [data-testid="stTextInput"] input{font-size:1rem}
 .st-key-v4_login label, .st-key-v4_login p, .st-key-v4_login [data-testid="stCaptionContainer"] * { color: #eeedf2; }
 .st-key-v4_login [data-testid="stCaptionContainer"] * { color: #c0c2d0; }
 /* Streamlit injects its own BaseWeb backgrounds after this stylesheet.
@@ -93,7 +58,11 @@
 }
 .st-key-v4_login button[kind="primary"] p, .st-key-v4_login button[data-testid="stBaseButton-primary"] p { color: inherit; }
 .st-key-v4_login button:disabled { opacity: .62; }
-@media (max-width: 460px) {
-  .st-key-v4_login .vd-login-hero { gap: .7rem; }
-  .st-key-v4_login .vd-login-monogram { width: 2.5rem; height: 2.5rem; border-radius: .75rem; }
+
+@media(max-width:800px){
+  .st-key-v4_entry [data-testid="stColumn"]:has(.vd-intro){display:none}
+  .st-key-v4_entry [data-testid="stColumn"]:has(.st-key-v4_login){width:100%;flex:1 1 100%}
+  .st-key-v4_entry{max-width:470px;margin:1rem auto}
+  .st-key-v4_login{padding:1.1rem}
+  .st-key-v4_login [data-testid="stVerticalBlock"]{gap:.8rem}
 }
