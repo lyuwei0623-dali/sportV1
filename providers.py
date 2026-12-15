@@ -367,17 +367,17 @@ def fetch_espn_football_events(day: date) -> list[Event]:
     taipei = ZoneInfo("Asia/Taipei")
     events: list[Event] = []
     for league_name, espn_league in ESPN_SOCCER_LEAGUES.items():
-        seen: set[str] = set()
         for source_day in (day - timedelta(days=1), day):
             payload = _espn_football_payload(
                 ESPN_SOCCER_SCOREBOARD_URL, league=espn_league,
                 params={"dates": source_day.strftime("%Y%m%d"), "limit": 100},
             )
-            for item in payload.get("events", []):
+            if not isinstance(payload, dict) or not isinstance(payload.get("events"), list) or payload.get("errors"):
+                raise ProviderError("足球賽程來源不完整，已保留原快照")
+            for item in payload["events"]:
                 event_id = str(item.get("id") or "")
-                if not event_id or event_id in seen:
+                if not event_id:
                     continue
-                seen.add(event_id)
                 competition = (item.get("competitions") or [{}])[0]
                 competitors = competition.get("competitors") or []
                 home = next((row for row in competitors if row.get("homeAway") == "home"), {})
@@ -388,7 +388,7 @@ def fetch_espn_football_events(day: date) -> list[Event]:
                     local_day = datetime.fromisoformat(kickoff.replace("Z", "+00:00")).astimezone(taipei).date()
                 except ValueError:
                     continue
-                status = ((item.get("status") or {}).get("type") or {}).get("name", "")
+                status = ((item.get("status") or competition.get("status") or {}).get("type") or {}).get("name", "")
                 if local_day != day:
                     continue
                 if not home_team.get("displayName") or not away_team.get("displayName"):
@@ -416,16 +416,23 @@ def fetch_espn_football_standings(day: date) -> dict[int, dict[int, dict[str, fl
         except ProviderError:
             continue
         table: dict[int, dict[str, float]] = {}
-        for group in [payload, *payload.get("children", [])]:
+        groups = [payload]
+        for group in groups:
+            groups.extend(group.get("children") or [])
             for entry in ((group.get("standings") or {}).get("entries") or []):
                 team_id = _number((entry.get("team") or {}).get("id"))
                 values = {str(stat.get("name")): _number(stat.get("value")) for stat in entry.get("stats", [])}
                 played = values.get("gamesPlayed") or 0.0
-                if team_id is None or not played:
+                scored = values.get("pointsFor")
+                conceded = values.get("pointsAgainst")
+                if scored is None:
+                    scored = values.get("goalsFor")
+                if conceded is None:
+                    conceded = values.get("goalsAgainst")
+                if team_id is None or played <= 0 or scored is None or conceded is None or min(scored, conceded) < 0:
                     continue
                 table[int(team_id)] = {
-                    "played": played, "for": values.get("pointsFor") or 0.0,
-                    "against": values.get("pointsAgainst") or 0.0,
+                    "played": played, "for": scored, "against": conceded,
                 }
         if table:
             result[FOOTBALL_LEAGUES[league_name][1]] = table
@@ -686,7 +693,7 @@ def fetch_football_injury_counts(events: Iterable[Event]) -> dict[str, dict[str,
 
 
 
-def fetch_final_results(sport: str, day: date) -> dict[str, dict[str, Any]]:
+def fetch_final_results(sport: str, day: date, *, public_league=None) -> dict[str, dict[str, Any]]:
     """Return only completed official results for events in a saved snapshot."""
 
     results: dict[str, dict[str, Any]] = {}
@@ -723,7 +730,7 @@ def fetch_final_results(sport: str, day: date) -> dict[str, dict[str, Any]]:
     if sport == "football":
         # Exact API-Football IDs remain preferred when that service is available.
         try:
-            for utc_day in (day - timedelta(days=1), day):
+            for utc_day in (() if public_league is not None else (day - timedelta(days=1), day)):
                 for item in _api_football("fixtures", {"date": utc_day.isoformat()}):
                     fixture = item.get("fixture", {})
                     if fixture.get("status", {}).get("short") not in {"FT", "AET", "PEN"}:
@@ -743,6 +750,8 @@ def fetch_final_results(sport: str, day: date) -> dict[str, dict[str, Any]]:
             pass
         # ESPN IDs settle snapshots created through the keyless fallback.
         for league_name, espn_league in ESPN_SOCCER_LEAGUES.items():
+            if public_league is not None and league_name != public_league:
+                continue
             for source_day in (day - timedelta(days=1), day):
                 payload = _espn_football_payload(
                     ESPN_SOCCER_SCOREBOARD_URL, league=espn_league,

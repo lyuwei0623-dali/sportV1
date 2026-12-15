@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 
 import test_v4_pipeline as fixtures
 from storage import StorageError
+from storage import SupabaseSnapshotStore
 from v4_members import member_data, member_html, read_feed
 from v4_jobs import Budget, maintain
 from v4_pipeline import preview_results
@@ -24,7 +25,7 @@ class Connected(unittest.TestCase):
         self.row = dict(sport="nba", date_key=self.key.isoformat(),
                         automatic_payload=f.snap, automatic_at=f.item["captured_at"],
                         published_payload=None, published_at=None)
-        self.store = Mock()
+        self.store = Mock(spec=SupabaseSnapshotStore)
         self.store.TABLE = "fixtures"
         self.store._row.return_value = self.row
         self.store._request.return_value = [{"sport": "nba"}]
@@ -165,18 +166,18 @@ _guarded_member_page(store)
             app = AppTest.from_string(code).run()
             reader.assert_not_called()
             self.assertTrue(app.error)
-            self.assertFalse(app.get("iframe"))
+            self.assertFalse(app.get("bidi_component"))
             validate.side_effect = [info, MemberError("unavailable")]
             app = AppTest.from_string(code).run()
-            self.assertFalse(app.get("iframe"))
+            self.assertFalse(app.get("bidi_component"))
             validate.side_effect = [info, info]
             app = AppTest.from_string(code).run()
             self.assertFalse(app.error)
             self.assertFalse(app.exception)
-            self.assertTrue(app.get("iframe"))
+            self.assertTrue(app.get("bidi_component"))
 
     @patch.dict(os.environ, V4_MEMBER_VIEW="0", V4_MEMBER_LEGACY_ONLY="0")
-    def test_admin_preview_default_and_explicit_archive_and_rollback(self):
+    def test_admin_preview_never_offers_legacy_table(self):
         code = """
 from app import _member_page
 from storage import SupabaseSnapshotStore
@@ -188,15 +189,11 @@ _member_page(store)
 """
         with patch("app._v4_feed", return_value=member_data([self.row], self.f.now)) as reader:
             at = AppTest.from_string(code).run()
-            self.assertEqual(at.radio[0].value, "賽事卡")
-            self.assertTrue(at.get("iframe"))
-            reader.assert_called_once()
-            at.radio[0].set_value("歷史快照表格").run()
-            self.assertTrue(at.date_input)
-            self.assertFalse(at.get("iframe"))
+            self.assertFalse(at.radio)
+            self.assertTrue(at.get("bidi_component"))
             reader.assert_called_once()
             os.environ["V4_MEMBER_LEGACY_ONLY"] = "1"
             at = AppTest.from_string(code).run()
-            self.assertTrue(at.date_input)
-            self.assertFalse(at.get("iframe"))
-            reader.assert_called_once()
+            self.assertFalse(at.date_input)
+            self.assertTrue(at.get("bidi_component"))
+            self.assertEqual(reader.call_count, 2)

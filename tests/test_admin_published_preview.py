@@ -42,7 +42,7 @@ def automatic(sport):
 
 
 def tables(app):
-    return [m.value for m in app.markdown if 'snapshot-wrap' in m.value and '<table' in m.value]
+    return [m.value for m in app.markdown if 'vd-admin-games' in m.value and '<table' not in m.value]
 
 
 class AdminPublishedPreviewTests(unittest.TestCase):

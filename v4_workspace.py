@@ -1,5 +1,4 @@
 """V4 native workspace chrome. Role verification stays in app.py."""
-import os
 from html import escape
 from pathlib import Path
 
@@ -10,11 +9,6 @@ def brand_bar(st, badge):
       <div class="vd-brand"><span class="vd-sigil" aria-hidden="true"></span>
       <div>維大力體育<small>DALI SPORTS</small></div></div>
       <span>{escape(badge)}</span></div>""")
-
-
-def member_cards_enabled():
-    """The production default is V4; a dedicated opt-out remains for rollback."""
-    return os.getenv("V4_MEMBER_LEGACY_ONLY", "").strip() != "1"
 
 
 def schedule_board(st, automatic, sport_label):
@@ -63,7 +57,7 @@ def admin_navigation(st):
         st.html('<h1 class="vd-title" aria-label="維大力體育管理中心">管理中心</h1>')
         page = st.radio("功能", list(sections), horizontal=True, key="v4_admin_page", label_visibility="collapsed", width="stretch")
     title, help_text = sections[page]
-    if page != "管理快照":
+    if page not in ("管理快照", "會員畫面預覽"):
         st.header(title)
         st.caption(help_text)
     return page

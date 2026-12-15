@@ -318,15 +318,16 @@ def fetch_football_session(day: date) -> tuple[list[Event], bool]:
     return events, fallback
 
 
-def build_football_snapshot(day: date, *, select=None) -> DailySnapshot:
-    events, fallback = fetch_football_session(day)
+def build_football_snapshot(day: date, *, select=None, espn_only=False, skip_odds=False) -> DailySnapshot:
+    events, fallback = ((fetch_session_events(fetch_espn_football_events, day), True)
+                        if espn_only else fetch_football_session(day))
     if not events:
         raise NoEventsError("當日沒有可建立的歐洲足球賽事；未覆蓋既有快照")
     active = [e for e in events if _upcoming(e) and (select is None or select(e))]
     if not active:
         return DailySnapshot("football",day.isoformat(),utc_now_iso(),tuple(_schedule_only(e) for e in events),("僅顯示賽程，未建立事後預測",))
     if fallback:
-        notes = ["ESPN 公開賽程與聯賽積分（API-Football 暫不可用）"]
+        notes = ["ESPN 公開賽程與聯賽積分"]
         try:
             standings = fetch_espn_football_standings(day + timedelta(days=1))
         except ProviderError:
@@ -347,6 +348,9 @@ def build_football_snapshot(day: date, *, select=None) -> DailySnapshot:
             notes.append("API-Football 傷停名單")
     odds_by_league: dict[str, list[dict[str, Any]]] = {}
     for league in {event.league for event in active}:
+        if skip_odds:
+            odds_by_league[league] = []
+            continue
         sport_key = FOOTBALL_LEAGUES[league][0]
         try:
             odds_by_league[league] = fetch_odds(sport_key)
