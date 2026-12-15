@@ -8,7 +8,6 @@ from time_utils import TAIPEI
 from v4_jobs import _odds
 from v4_members import member_html, read_feed
 from v4_pipeline import quota_summary
-from v4_workspace import member_cards_enabled
 from urllib.request import Request, urlopen
 
 
@@ -22,7 +21,7 @@ def coverage(feed, day):
             "類別": label, "快照場數": str(len(games)) if games else "無資料",
             "賽前模型": sum(bool(g["verified"] and g["score"]) for g in games),
             "保存時已開賽且缺模型": sum(not g["score"] and g["late"] for g in games),
-            "賽前缺模型": sum(not g["score"] and (g["verified"] or g.get("schedule_seen_pregame")) for g in games),
+            "賽前缺模型": sum(not g["score"] and g["verified"] for g in games),
             "實際雙盤": sum(all(p[4] == "market_line" for p in g["picks"][1:]) for g in games),
             "人工校正": sum(g["manual"] for g in games),
             "已核對比分": sum(g["final"] is not None for g in games),
@@ -58,15 +57,12 @@ def render(st, store):
     if st.session_state.get("role") != "admin" or not isinstance(store, SupabaseSnapshotStore):
         st.error("僅限管理員使用永久資料庫驗收。")
         return
-    st.subheader("V4.0 排程與資料檢查")
+    st.subheader("V4.0 上線前驗收")
     from snapshot_rescue import status
-    st.caption("原排程台灣時間 12:00，12:23、20:43 補查。APP 備援休眠時不保證執行。")
-    st.caption("分段抓取（本程序設定）：" +
-               ("啟用：前一晚 19:17 存賽程，09:13 先算，12:00 起補漏。"
-                if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else "未啟用；不代表 GitHub Actions 設定。"))
+    st.caption("台灣時間 12:00 排程，12:23、20:43 補查。APP 備援需程序運行，休眠時不保證執行。")
     st.caption("APP 備援（12:08／18:08）：" + status())
-    st.caption("只讀取會員可見的快照，不重算、不發布。會員端預設賽事卡：" +
-               ("開" if member_cards_enabled() else "關"))
+    st.caption("只讀取會員可見的快照，不重算、不發布。會員端賽事卡開關：" +
+               ("開" if os.getenv("V4_MEMBER_VIEW") == "1" else "關"))
     now = datetime.now(TAIPEI)
     today = now.date()
     selected = st.date_input("實際比賽日（台灣）", today + timedelta(days=1),

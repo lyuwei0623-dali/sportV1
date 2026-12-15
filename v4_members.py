@@ -79,7 +79,7 @@ def _game(item, sport, now):
     if e.get("sport") != sport or e.get("league") not in LEAGUES[sport]:
         return None
     kickoff = parse_time(e["kickoff"]).astimezone(TAIPEI)
-    captured = parse_time(item.get("captured_at") or item.get("schedule_observed_at"))
+    captured = parse_time(item.get("captured_at"))
     verified = item.get("capture_schema") == 3 and pregame(e["kickoff"], item.get("captured_at"))
     p = item.get("projection") or {}
     result = item.get("settlement") or {}
@@ -104,7 +104,6 @@ def _game(item, sport, now):
                 final=final, started=kickoff <= now, captured=_stamp(item.get("captured_at")),
                 manual=bool(item.get("manual_calibration")), verified=verified,
                 late=captured is not None and captured >= kickoff,
-                schedule_seen_pregame=bool(captured and captured < kickoff and item.get("schedule_observed_at")),
                 injuries=_injuries(item) if verified and sport == "nba" else [],
                 picks=[_pick(item, kind, final, verified) for kind in KINDS])
 
@@ -152,8 +151,7 @@ def member_html(feed, expires_at=None):
     data = json.dumps(dict(feed, expires=_stamp(expires_at)), ensure_ascii=True, allow_nan=False)
     data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     page = asset("index.html").replace("會員預覽", "會員專區").replace(
-        "示範資料，非即時賽事或真實績效", "會員唯讀快照 · 各場以保存時間為準")
-    page = page.replace("<body>", '<body class="vd-connected">')
+        "示範資料，非即時賽事或真實績效", "會員唯讀快照 · 每日台灣 12:00 開始更新隔日賽事")
     page = page.replace('<link rel="stylesheet" href="style.css">', "<style>" + asset("style.css") + "</style>")
     for filename in ("art.js", "app.js"):
         page = page.replace(f'<script src="{filename}"></script>', "<script>" + asset(filename) + "</script>")

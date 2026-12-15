@@ -25,28 +25,25 @@ button{border:1px solid #343741;border-radius:9px;color:#dce1ec;background:#191c
 </main>
 <script>
 const scenarios=[
- ['準時執行',0,0,false],['主排程延遲',893,0,false],['APP 休眠',893,17,false],['已有人工盤',893,0,true],
- ['所有備援錯過首場',893,0,false],['早上先算，中午延遲',893,0,false]
+ ['準時執行',0,0,false],['主排程延遲',893,0,false],['APP 休眠',893,17,false],['已有人工盤',893,0,true]
 ];
 const kicks=[735,750,750,780,810,870,900,945,945,960];
-const clock=m=>{const t=((m+720)%1440+1440)%1440;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
+const clock=m=>String(Math.floor((m+720)/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const tabs=document.getElementById('tabs');
 function render(idx){
  const [name,lag,backupDelay,manual]=scenarios[idx];
  tabs.innerHTML=scenarios.map(([title],i)=>'<button aria-pressed="'+(idx===i)+'" data-case="'+i+'">'+title+'</button>').join('');
  const checks=[[lag,'主排程'],[8,'APP 備援'],[23+backupDelay,'排程補查'],[368,'APP 備援'],[523,'排程補查']];
- const asleep=idx===2||idx===4||idx===5;
- if(idx===4||idx===5) { checks[2][0]=915; checks[4][0]=950; }
- if(idx===5) checks.push([-1003,'前一晚存賽程'],[-167,'早上先算模型']);
+ const asleep=idx===2;
  const wake=([,source])=>!asleep||source!=='APP 備援';
  checks.sort((a,b)=>a[0]-b[0]);
- const winner=manual?null:checks.find(c=>wake(c)&&c[1]!=='前一晚存賽程');
+ const winner=manual?null:checks.find(wake);
  const late=manual?0:kicks.filter(x=>x<=winner[0]).length;
  const item=(k,v)=>'<div class="box"><small>'+k+'</small><b>'+v+'</b></div>';
- const scenario=idx===4?'APP 休眠，GitHub 第一次完成時已錯過首場。事後只能補未開賽且資料到齊的場次。':idx===5?'前一晚只存賽程，早上先存有資料的模型。即使中午排程延遲，早上已保存的資料仍在；缺少的實際盤口保留空白。':manual?'已有人工發布版本。所有檢查都只讀取狀態，保留你的校正。':idx===0?'主排程先保存，後續檢查不重抓。':asleep?'假設兩次 APP 備援皆休眠，12:23 補查也延遲 17 分鐘，仍有機會在 12:40 建立快照。':'假設主排程如當日延遲至隔日 02:53，APP 正在運行，12:08 即可先嘗試建立。';
- document.getElementById('report').innerHTML='<div class="cards">'+item('首次可算模型',manual?'沿用原版':clock(winner[0]))+item('首場開賽前',manual?'保留原版':late?'錯過期限':'有機會')+item('覆蓋人工盤','0 場')+'</div><div class="columns"><div class="box"><h2>12/13 排程時間線</h2>'+checks.map(c=>{
- const [m,s]=c;const active=c===winner,skip=!wake(c),scheduleOnly=s==='前一晚存賽程';
- return '<div class="row"><strong>'+clock(m)+'</strong><span>'+(m>=720?'隔日 ':m< -720?'前一日 ':'')+s+'</span><small class="'+(active?'ok':skip?'warn':'muted')+'">'+(skip?'休眠，未執行':scheduleOnly?'只存賽程':active?(late?'晚於首場，僅能補未開賽':'模擬賽前保存'):manual?'保留人工盤':'有缺漏且未開賽才補')+'</small></div>'
+ const scenario=manual?'已有人工發布版本。所有檢查都只讀取狀態，保留你的校正。':idx===0?'主排程先保存，後續檢查不重抓。':asleep?'假設兩次 APP 備援皆休眠，12:23 補查也延遲 17 分鐘，仍有機會在 12:40 建立快照。':'假設主排程如當日延遲至隔日 02:53，APP 正在運行，12:08 即可先嘗試建立。';
+ document.getElementById('report').innerHTML='<div class="cards">'+item('保存時間',manual?'沿用原版':clock(winner[0]))+item('新增快照',manual?'0 份':'1 份')+item('覆蓋人工盤','0 場')+'</div><div class="columns"><div class="box"><h2>12/13 排程時間線</h2>'+checks.map(c=>{
+ const [m,s]=c;const active=c===winner,skip=!wake(c);
+ return '<div class="row"><strong>'+clock(m)+'</strong><span>'+(m>=720?'隔日 ':'')+s+'</span><small class="'+(active?'ok':skip?'warn':'muted')+'">'+(skip?'休眠，未執行':active?'模擬保存成功':manual?'保留人工盤':'已有快照，略過')+'</small></div>'
  }).join('')+'</div><div class="box"><h2>12/14 開賽前時間比較</h2><p>原紀錄：隔日 02:53 保存，6 場已開賽。</p><div class="chips">'+kicks.map(m=>'<span class="'+(m<=893?'late':'')+'">'+clock(m)+'</span>').join('')+'</div><small>紅色：原本保存時已開賽　綠色：尚未開賽</small><div class="row"><span>模擬保存時已開賽</span><b class="ok">'+(manual?'不重新保存':late+' 場')+'</b></div><p id="detail">'+scenario+'</p></div></div>'
 }
 tabs.addEventListener('click',e=>{if(e.target.dataset.case!==undefined)render(+e.target.dataset.case)});
