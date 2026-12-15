@@ -32,7 +32,7 @@ TZ_TAIPEI = ZoneInfo("Asia/Taipei")
 SECRET_NAMES = (
     "APP_ADMIN_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
     "API_FOOTBALL_KEY", "API_FOOTBALL_INCLUDE_INJURIES", "THE_ODDS_API_KEY", "ODDS_API_KEY", "ODDS_REGIONS", "REQUIRE_SUPABASE",
-    "V4_MEMBER_LEGACY_ONLY", "V4_SNAPSHOT_RESCUE", "V4_EARLY_SNAPSHOTS",
+    "V4_SNAPSHOT_RESCUE", "V4_EARLY_SNAPSHOTS",
 )
 
 
@@ -190,48 +190,65 @@ def _manual_calibration_panel(st, store, automatic: dict, sport: str, day: str, 
     st.rerun()
 
 
-@st.cache_data(ttl=180, max_entries=4, show_spinner=False)
-def _v4_feed(endpoint, day_key, _store):
-    from v4_members import read_feed
-    return read_feed(_store, datetime.now(TZ_TAIPEI))
+@st.cache_data(ttl=180, max_entries=12, show_spinner=False)
+def _cached_rows(endpoint, first, last, _store):
+    from v4_members import read_rows
+    return read_rows(_store, first, last)
+
+
+def _v4_feed(store, archive):
+    from datetime import timedelta
+    from storage import SupabaseSnapshotStore
+    from v4_members import member_data, read_rows, taipei_now
+    now = taipei_now()
+    today = now.date()
+    remote = isinstance(store, SupabaseSnapshotStore)
+
+    def read(first, last):
+        return _cached_rows(store.base, first, last, store) if remote else read_rows(store, first, last)
+
+    recent = today - timedelta(days=31)
+    rows = read(recent, today + timedelta(days=1))
+    if archive and archive <= recent:
+        start = archive.replace(day=1)
+        end = (start + timedelta(days=32)).replace(day=1)
+        rows = read(start - timedelta(days=1), min(recent, end - timedelta(days=1)) - timedelta(days=1)) + rows
+    return member_data(rows, now, auto_check=remote, archive=archive.isoformat() if archive else None)
 
 
 def _member_page(store, member_info=None) -> None:
-    from storage import SupabaseSnapshotStore
-    from v4_workspace import member_cards_enabled
-
-    if isinstance(store, SupabaseSnapshotStore) and member_cards_enabled():
-        with st.container(key="v4_member_navigation"):
-            layout = st.radio("會員檢視", ["賽事卡", "歷史快照表格"], horizontal=True,
-                              key="v4_card_view_mode", label_visibility="collapsed", width="stretch")
-        if layout == "賽事卡":
-            from v4_members import member_html
-            try:
-                feed = _v4_feed(store.base, _taiwan_day(), store)
-            except StorageError as exc:
-                _storage_error(exc, "member")
-                st.info("賽事卡讀取未完成，可改用上方「歷史快照表格」查詢單日。")
-                return
-            if member_info is not None:
-                # Revalidate after a potentially slow network read, even on a cache hit.
-                member_info = require_active_member(st, MemberRepository(store), show_caption=False)
-            st.iframe(member_html(feed, (member_info or {}).get("expires_at")),
-                      alt="維大力體育 V4.0 賽事卡與戰績")
-            return
-    st.subheader("歷史快照查詢")
-    st.caption("每日台灣時間中午 12:00 開始更新賽事，儲存完成後即可查詢；人工校正版優先顯示。")
-    st.caption("選擇查詢日後，顯示隔日台灣時間 00:00～23:59 的賽事。")
-    st.caption("排程或資料來源可能延遲，請以所選快照的實際建立時間為準。")
-    sport_label = st.radio("賽事類別", ["MLB", "NBA", "歐洲足球"], horizontal=True)
-    sport = {"MLB": "mlb", "NBA": "nba", "歐洲足球": "football"}[sport_label]
-    selected = st.date_input("查詢日（查看隔日全天賽事）", _taiwan_day())
-    st.caption(session_label(selected))
-    snapshot, label = store.get_member_snapshot(sport, selected.isoformat())
-    if not snapshot:
-        st.info("這個日期尚未保存賽前分析。每日排程或管理員完成快照後即可查看；尚無快照不代表當日沒有賽事。")
+    from v4_members import archive_day, render_dashboard
+    key = "vd_member" if member_info is not None else "vd_preview"
+    archive = archive_day(st.session_state.get(key, {}).get("archive"), _taiwan_day())
+    try:
+        feed = _v4_feed(store, archive)
+    except StorageError as exc:
+        _storage_error(exc, "member")
+        if member_info is not None and st.button("登出"):
+            _logout(store)
         return
-    st.caption(f"目前顯示：{label}｜會員頁面只讀取已保存內容，不抓取即時盤口、不重算模型。")
-    render_snapshot(st, snapshot, label, member_view=True)
+    if member_info is not None:
+        member_info = require_active_member(st, MemberRepository(store), show_caption=False)
+    with st.container(key="v4_member_navigation"):
+        result = render_dashboard(st, feed, key, (member_info or {}).get("expires_at"))
+    if member_info is not None and result.logout is True:
+        _logout(store)
+
+
+def _logout(store):
+    if st.session_state.get("role") == "member" and store is not None:
+        try:
+            MemberRepository(store).logout(st.session_state.get("member_session"))
+        except (MemberError, StorageError):
+            pass
+    st.session_state.clear()
+    st.rerun()
+
+
+@st.fragment(run_every="30s")
+def _preview_page(store):
+    if st.session_state.get("role") == "admin":
+        _member_page(store)
 
 
 def _admin_page(store, storage_label: str) -> None:
@@ -274,20 +291,20 @@ def _admin_page(store, storage_label: str) -> None:
         with st.expander("資料健康檢查與追蹤"):
             for label,value in health.items():
                 st.write(f"{label}：{value}")
-            st.caption("會員仍讀保存的快照；不是背景即時更新。新增版本保留首筆及最近29次紀錄，已開賽預測不覆蓋。")
+            st.caption("這裡顯示已保存的結果。會員卡另會自動核對公開比分，不回寫快照。")
         st.divider()
-        st.subheader("會員目前讀取的快照（後台詳版）")
+        st.subheader("賽事分析 · 已保存版本")
         # Manual calibration is stored separately. Preview the same release
         # members read, not the intentionally unchanged automatic baseline.
         active_snapshot, active_label = store.get_member_snapshot(sport, day)
         if active_snapshot:
-            render_snapshot(st, active_snapshot, active_label)
+            render_snapshot(st, active_snapshot, active_label, admin_cards=True)
         else:
             st.info("目前沒有會員可讀取的快照，請重新整理確認；不以自動版冒充已發布內容。")
         if active_snapshot and active_snapshot.get("release_type") == "manual_calibrated":
             st.caption("人工校正已另存發布；原始自動版保留作比對，不會被覆寫。未校正場次仍可能顯示模型基準線。")
             if st.checkbox("查看原始自動快照（比對用，不是目前會員版）", key=f"baseline_{sport}_{day}"):
-                render_snapshot(st, automatic, "原始自動快照（比對用，非目前會員版）")
+                render_snapshot(st, automatic, "原始自動快照（比對用，非目前會員版）", admin_cards=True)
         st.caption("不做人工校正時，自動快照已可直接提供會員查詢；之後建立新的自動快照也不會覆蓋已發布的人工校正版。")
         _manual_calibration_panel(st, store, automatic, sport, day, sport_label)
         st.divider()
@@ -347,7 +364,7 @@ def _storage_error(exc, role):
 @st.fragment(run_every="30s")
 def _guarded_member_page(store):
     try:
-        info = require_active_member(st, MemberRepository(store))
+        info = require_active_member(st, MemberRepository(store), show_caption=False)
         _member_page(store, info)
     except (StorageError, MemberError) as exc:
         _storage_error(exc, "member")
@@ -363,11 +380,6 @@ def main() -> None:
     ensure_started()
     role = _login()
     st.html(Path(__file__).with_name("v4") / "workspace.css")
-    member_exit = None
-    if role == "member":
-        member_exit = st.container(key="v4_session_bar", horizontal=True,
-                                   horizontal_alignment="distribute", vertical_alignment="center")
-        member_exit.caption("DALI SPORTS　/　V4.0 會員專區")
     store = None
     try:
         store, storage_label = create_store()
@@ -382,7 +394,7 @@ def main() -> None:
                 from v4_acceptance import render as render_acceptance
                 render_acceptance(st, store)
             else:
-                _member_page(store)
+                _preview_page(store)
         else:
             _guarded_member_page(store)
     except (StorageError, MemberError) as exc:
@@ -390,14 +402,8 @@ def main() -> None:
     except Exception as exc:
         report = record("render",error=exc)
         st.error(f"頁面暫時無法完成，已保留既有資料。追蹤碼：{report['id']}")
-    if st.session_state.get("role") and (member_exit if member_exit is not None else st).button("登出"):
-        if st.session_state.get("role") == "member" and store is not None:
-            try:
-                MemberRepository(store).logout(st.session_state.get("member_session"))
-            except (MemberError, StorageError):
-                pass  # Local session is cleared even when the database is unavailable.
-        st.session_state.clear()
-        st.rerun()
+    if role == "admin" and st.button("登出"):
+        _logout(store)
 
 
 if __name__ == "__main__":

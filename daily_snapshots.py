@@ -77,7 +77,19 @@ def main(argv=None):
         if not isinstance(store, SupabaseSnapshotStore):
             raise StorageError("排程必須使用永久資料庫", code="STORAGE_CONFIG")
         store.check_read_access()
+        football_clock = (args.sport == "football" and os.getenv("SNAPSHOT_CRON")
+                          and os.getenv("V4_EARLY_SNAPSHOTS") != "0")
+        if football_clock:
+            from early_snapshots import run_early
+            prior = store.get_automatic_snapshot("football", day.isoformat()) if not staged else None
+            if prior and prior.get("public_scout"):
+                staged = True
+                args.phase = "recover"
         report.update(run_early(store, args.sport, args.phase) if staged else run_one(store, args.sport, day))
+        if football_clock:
+            extra = run_early(store, "football", "scout")
+            report["football_ahead"] = {key: extra[key] for key in
+                                        ("date_key", "status", "events", "models") if key in extra}
     except StorageError as exc:
         report.update(status="failed", code=exc.code if exc.code in STORAGE_CODES else "STORAGE_UNKNOWN")
     except ProviderError:

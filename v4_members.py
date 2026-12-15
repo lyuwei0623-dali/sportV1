@@ -3,19 +3,23 @@ import hashlib
 import json
 import math
 import re
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
 from providers import FOOTBALL_LEAGUES
 from settlement_math import OUTCOMES
-from storage import StorageError
+from storage import StorageError, SupabaseSnapshotStore
 from time_utils import TAIPEI, filter_snapshot_window, parse_time, pregame
 from ui import display_team
 
 ROOT = Path(__file__).parent / "v4"
 LEAGUES = {"nba": {"NBA"}, "mlb": {"MLB"}, "football": set(FOOTBALL_LEAGUES)}
 KINDS = ("moneyline", "spread", "total")
+
+
+def taipei_now():
+    return datetime.now(TAIPEI)
 
 
 def _number(n):
@@ -60,7 +64,7 @@ def _pick(item, kind, final, verified):
 
 
 def _injuries(item):
-    data = item.get("model_inputs", {}).get("nba_availability") or {}
+    data = (item.get("model_inputs") or {}).get("nba_availability") or {}
     issued, observed = parse_time(data.get("reported_at")), parse_time(data.get("observed_at"))
     capture = parse_time(item.get("captured_at"))
     if not (issued and observed and capture and issued <= observed <= capture):
@@ -97,11 +101,18 @@ def _game(item, sport, now):
         odds[1] = 0
     def name(side):
         return escape(display_team(str(e.get(side) or "未確認"))[:60])
+    meta = e.get("metadata") or {}
+    status = meta.get("status")
     return dict(id=hashlib.sha256(f"{sport}:{e['event_id']}".encode()).hexdigest()[:24],
                 day=kickoff.date().isoformat(), t=kickoff.strftime("%H:%M"), league=e["league"],
                 away=name("away"), home=name("home"), score=score, correct=correct,
                 chance=_percent(p.get("score_probability")), odds=odds if None not in odds else None,
                 final=final, started=kickoff <= now, captured=_stamp(item.get("captured_at")),
+                public_final=bool(final and item.get("public_final")),
+                pitchers=[escape(str(meta.get(side + "_pitcher") or "未確認")[:60])
+                          for side in ("away","home")] if sport == "mlb" else [],
+                status=status if status in ("PST","CANC","STATUS_POSTPONED","STATUS_CANCELED",
+                                            "Postponed","Cancelled") else "",
                 manual=bool(item.get("manual_calibration")), verified=verified,
                 late=captured is not None and captured >= kickoff,
                 schedule_seen_pregame=bool(captured and captured < kickoff and item.get("schedule_observed_at")),
@@ -109,7 +120,7 @@ def _game(item, sport, now):
                 picks=[_pick(item, kind, final, verified) for kind in KINDS])
 
 
-def member_data(rows, now):
+def member_data(rows, now, *, auto_check=False, archive=None):
     today = now.astimezone(TAIPEI).date()
     games, seen = [], set()
     for row in rows:
@@ -123,27 +134,85 @@ def member_data(rows, now):
                 or (sport, key) in seen):
             raise StorageError("快照識別不符，暫停顯示。", code="STORAGE_RESPONSE")
         seen.add((sport, key))
-        for item in filter_snapshot_window(snap)["events"]:
+        view = filter_snapshot_window(snap)
+        if auto_check:
+            from v4_finals import check_finals
+            check_finals(view, now)
+        for item in view["events"]:
             game = _game(item, sport, now)
             if game:
                 games.append(game)
     games.sort(key=lambda g: (g["day"], g["t"], g["id"]))
     anchor = today.isoformat()
     tomorrow = (today + timedelta(days=1)).isoformat()
+    initial = anchor if any(g["day"] == anchor for g in games) else (
+        tomorrow if any(g["day"] == tomorrow for g in games) else anchor)
     return dict(games=games, anchor=anchor, first=(today - timedelta(days=30)).isoformat(),
-                last=tomorrow, initial=tomorrow if any(g["day"] == tomorrow for g in games) else anchor)
+                archive=archive, last=max([tomorrow, *(g["day"] for g in games)]), initial=initial)
 
 
-def read_feed(store, now):
-    today = now.astimezone(TAIPEI).date()
-    # A bounded range, no provider calls or per-game queries. Fail closed if truncated.
-    params = {"and": f"(date_key.gte.{today-timedelta(days=31)},date_key.lte.{today})",
+def read_rows(store, first, last):
+    """Inclusive query keys. Keep bulky inputs and revision history out of the shared cache."""
+    if not isinstance(store, SupabaseSnapshotStore):
+        rows = []
+        for n in range((last - first).days + 1):
+            key = (first + timedelta(days=n)).isoformat()
+            for sport in LEAGUES:
+                snap, _ = store.get_member_snapshot(sport, key)
+                if snap:
+                    rows.append(dict(sport=sport, date_key=key, published_payload=snap))
+        return rows
+    limit = ((last - first).days + 1) * len(LEAGUES)
+    params = {"and": f"(date_key.gte.{first},date_key.lte.{last})",
               "select": "sport,date_key,automatic_payload,published_payload",
-              "order": "date_key.desc,sport.asc", "limit": "97"}
+              "order": "date_key.desc,sport.asc", "limit": str(limit + 1)}
     rows = store._request("GET", "/" + store.TABLE, params=params)
-    if not isinstance(rows, list) or len(rows) > 96:
+    if not isinstance(rows, list) or len(rows) > limit:
         raise StorageError("快照查詢異常。", code="STORAGE_RESPONSE")
-    return member_data(rows, now)
+    compact = []
+    for row in rows:
+        field = "published_payload" if row.get("published_payload") is not None else "automatic_payload"
+        snap = row.get(field) or {}
+        items = []
+        for item in snap.get("events", []):
+            copy = dict(item)
+            copy.pop("prediction_history", None)
+            copy["model_inputs"] = {"nba_availability": (item.get("model_inputs") or {}).get("nba_availability")}
+            items.append(copy)
+        compact.append({"date_key": row["date_key"], "sport": row["sport"], field: dict(snap, events=items) if snap else None})
+    return compact
+
+
+def read_feed(store, now, *, auto_check=False):
+    today = now.astimezone(TAIPEI).date()
+    rows = read_rows(store, today - timedelta(days=31), today + timedelta(days=1))
+    return member_data(rows, now, auto_check=auto_check)
+
+
+def archive_day(value, today):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return None
+    try:
+        selected = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return selected if date(2020, 1, 1) <= selected <= today else None
+
+
+def dashboard_assets():
+    def asset(name):
+        return (ROOT / name).read_text(encoding="utf-8")
+    shell = asset("index.html").split("<body>", 1)[1].split("<script", 1)[0]
+    shell = shell.replace("示範資料，非即時賽事或真實績效", "台灣時間 · 賽前預測與完賽核對")
+    css = asset("style.css").replace("html{", ".vd-connected{").replace("body{", ".vd-connected{")
+    js = asset("connected.js").replace("/* ART */", asset("art.js")).replace("/* APP */", asset("app.js"))
+    return dict(html='<div class="vd-connected">' + shell + '</div>', css=css, js=js)
+
+
+def render_dashboard(st, feed, key, expires_at):
+    dashboard = st.components.v2.component("dali.scores", **dashboard_assets())
+    return dashboard(key=key, data=dict(feed, expires=_stamp(expires_at), member=key == "vd_member"),
+                     on_archive_change=lambda: None, on_logout_change=lambda: None)
 
 
 def member_html(feed, expires_at=None):

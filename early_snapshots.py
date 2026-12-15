@@ -24,6 +24,12 @@ def phase_day(phase, now):
     if now.tzinfo is None:
         raise ValueError("需要含時區時間")
     t = now.astimezone(TAIPEI)
+    if phase == "scout":
+        # The regular noon key still points to yesterday when a run starts overnight.
+        # Independently seed tomorrow's European slate before the next noon job.
+        if t.hour < 12:
+            return t.date()
+        return t.date() + timedelta(days=1) if t.hour >= 19 else None
     if phase == "schedule":
         # A delayed evening run can still stage the same slate before morning.
         if t.hour >= 19:
@@ -118,6 +124,11 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
     prior = store.get_automatic_snapshot(sport, key)
     rows = {row["event"]["event_id"]: row for row in (prior or {}).get("events", [])}
     sources = {_football_source(row["event"]) for row in rows.values()} - {None}
+    scout = phase == "scout"
+    if scout and (sport != "football" or sources - {"espn"}):
+        return {**report, "status": "source_preserved"}
+    seeded = sport == "football" and bool((prior or {}).get("public_scout"))
+    first_market_pass = seeded and not scout and phase != "schedule" and not prior.get("market_pass_at")
 
     def eligible(e):
         end = parse_time(e.kickoff)
@@ -140,6 +151,9 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
             candidate = DailySnapshot(sport, key, clock().isoformat(),
                                       tuple(EventAnalysis(e, None, None, ()) for e in events),
                                       ("提前保存來源賽程，尚未計算模型或實際盤口",))
+        elif not builder and (scout or seeded):
+            candidate = build_football_snapshot(day, select=eligible, espn_only=True,
+                                                skip_odds=scout or not first_market_pass)
         else:
             candidate = (builder or BUILDERS[sport])(day, select=eligible)
     except NoEventsError:
@@ -223,7 +237,7 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
         changes["added_models"] += int(added_model)
         changes["added_markets"] += added_market
         changes["schedule_changes"] += int(schedule_changed)
-    if not any(changes.values()):
+    if not any(changes.values()) and not first_market_pass:
         return {**report, "status": "nothing_to_fill", "events": len(rows)}
     payload = {**(prior or {}), "sport": sport, "date_key": key,
                "date_policy": SESSION_POLICY, "version": (prior or {}).get("version") or candidate.version,
@@ -231,6 +245,10 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
                "last_staged_at": now.isoformat(), "revision_id": uuid4().hex,
                "source_summary": list(dict.fromkeys([*((prior or {}).get("source_summary") or []), *candidate.source_summary])),
                "events": sorted(revised.values(), key=lambda r: (parse_time(r["event"]["kickoff"]),r["event"]["event_id"]))}
+    if scout and (not prior or not any(i.get("projection") for i in rows.values())):
+        payload["public_scout"] = True
+    if first_market_pass:
+        payload["market_pass_at"] = now.isoformat()
     if changes["new_fixtures"] or changes["schedule_changes"]:
         payload.pop("settlement_summary", None)
     payload = json.loads(json.dumps(payload, ensure_ascii=False, allow_nan=False))

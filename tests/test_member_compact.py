@@ -141,9 +141,9 @@ class MemberCompactTests(unittest.TestCase):
         self.assertNotIn('<script>', html)
         self.assertIn('&lt;script&gt;', html)
 
-    def test_member_page_and_admin_member_preview_use_compact_renderer(self):
+    def test_member_page_and_admin_member_preview_use_only_dashboard(self):
         store = MagicMock()
-        store.get_member_snapshot.return_value = (snapshot(), '測試')
+        store.get_member_snapshot.return_value = (None, '測試')
         with patch('storage.create_store', return_value=(store, 'test')):
             app = AppTest.from_string('''
 from app import _member_page
@@ -152,6 +152,6 @@ store, _ = create_store()
 _member_page(store)
 ''').run()
             self.assertEqual(len(app.exception), 0)
-            self.assertTrue(any('snapshot member-table' in m.value for m in app.markdown))
+            self.assertFalse(any('snapshot member-table' in m.value for m in app.markdown))
             self.assertFalse(any('模型資料／風險' in m.value for m in app.markdown))
-            self.assertTrue(any('尚未完成樣本外驗證' in c.value for c in app.caption))
+            self.assertIn('尚未完成樣本外驗證', app.get('bidi_component')[0].proto.html_content)

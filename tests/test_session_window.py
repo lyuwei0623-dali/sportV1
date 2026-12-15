@@ -228,7 +228,8 @@ class SessionUiTests(unittest.TestCase):
                 snap = payload([slate()[0], slate()[3], slate()[-1]])
                 snap.update(sport=sport, date_key=future_day.isoformat(), date_policy=SESSION_POLICY)
                 for i in snap["events"]:
-                    i["event"].update(home=home, away=away, sport=sport)
+                    i["event"].update(home=home, away=away, sport=sport,
+                                      league="英超" if sport == "football" else label)
                     i["event"]["kickoff"] = i["event"]["kickoff"].replace("2026", "2030")
                     i["projection"] = asdict(basketball_projection(110, 105, "test"))
                     i["capture_schema"] = 3
@@ -248,14 +249,15 @@ class SessionUiTests(unittest.TestCase):
                     self.assertEqual(len(headings), 1)
                     self.assertIn(chinese, headings[0])
                     self.assertNotIn(home, headings[0])
-                    next(r for r in at.radio if r.label == "功能").set_value("會員畫面預覽").run()
-                    next(r for r in at.radio if r.label == "賽事類別").set_value(label)
-                    at.date_input[0].set_value(future_day).run()
+                    from datetime import datetime
+                    now = datetime.fromisoformat("2030-10-25T20:00:00+08:00")
+                    with patch("v4_members.taipei_now", return_value=now):
+                        next(r for r in at.radio if r.label == "功能").set_value("會員畫面預覽").run()
                     self.assertEqual(len(at.exception), 0)
-                    table = "".join(m.value for m in at.markdown)
-                    self.assertIn("10/26 02:00", table)
-                    self.assertNotIn("10/25 08:00", table)
-                    self.assertNotIn("10/27 20:00", table)
+                    import json
+                    games = json.loads(at.get("bidi_component")[0].proto.json)["games"]
+                    self.assertEqual([(g["day"], g["t"], g["home"]) for g in games],
+                                     [("2030-10-26", "02:00", chinese)])
                     self.assertEqual(store.get_automatic_snapshot(sport, future_day.isoformat()), stored_before)
 
 

@@ -219,7 +219,19 @@ def _style() -> str:
     """
 
 
-def render_snapshot(st: Any, snapshot: dict[str, Any], release_label: str, *, member_view: bool = False) -> None:
+def _admin_match(headers, cells, league):
+    labels = headers[2:-4]
+    facts = "".join(f'<div><small>{escape(k)}</small>{v}</div>' for k,v in zip(labels,cells[2:-4]))
+    picks = "".join(f'<div><small>{escape(k)}</small>{v}</div>' for k,v in zip(headers[-4:-1],cells[-4:-1]))
+    teams = cells[1].replace("<br>vs<br>", "　vs　")
+    return (f'<article class="vd-match"><div class="vd-match-heading"><b>{teams}</b>'
+            f'<span>{escape(str(league))}　{cells[0]}</span></div>'
+            f'<div class="vd-match-facts">{facts}</div><div class="vd-match-odds">{picks}</div>'
+            f'<details><summary>盤源與模型資料</summary>{cells[-1]}</details></article>')
+
+
+def render_snapshot(st: Any, snapshot: dict[str, Any], release_label: str, *, member_view: bool = False,
+                    admin_cards: bool = False) -> None:
     snapshot = filter_snapshot_window(snapshot)
     try:
         st.caption(session_label(date.fromisoformat(str(snapshot.get("date_key", "")))))
@@ -265,8 +277,11 @@ def render_snapshot(st: Any, snapshot: dict[str, Any], release_label: str, *, me
         headers = headers[:-1]
     table_class = "snapshot member-table" if member_view else "snapshot"
     html = [_style(), f'<div class="snapshot-title">{escape(title)}｜{escape(release_label)}</div>', f'<div class="snapshot-wrap"><table class="{table_class}"><thead><tr>']
-    html.extend(f"<th>{escape(header)}</th>" for header in headers)
-    html.append("</tr></thead><tbody>")
+    if admin_cards:
+        html[-1] = '<div class="vd-admin-games snapshot">'
+    else:
+        html.extend(f"<th>{escape(header)}</th>" for header in headers)
+        html.append("</tr></thead><tbody>")
     summary = snapshot.get("settlement_summary") or {} if snapshot.get("settlement_version")=="audit-v3.0" else {}
     if summary:
         stats = []
@@ -292,7 +307,7 @@ def render_snapshot(st: Any, snapshot: dict[str, Any], release_label: str, *, me
         pick_results = settled.get("picks") or {}
         final_score = (f"主 {settled.get('home_score')}<br>客 {settled.get('away_score')}"
                        if settled.get("status") == "final" else "尚未結束")
-        if sport == "football" and event.get("league") != current_league:
+        if not admin_cards and sport == "football" and event.get("league") != current_league:
             current_league = event.get("league")
             html.append(f'<tr class="league-row"><td colspan="{len(headers)}">{escape(str(current_league))}</td></tr>')
         matchup = f"{escape(display_team(str(event.get('away', '客隊'))))}（客）<br>vs<br>{escape(display_team(str(event.get('home', '主隊'))))}（主）"
@@ -339,8 +354,11 @@ def render_snapshot(st: Any, snapshot: dict[str, Any], release_label: str, *, me
             if snapshot.get("release_type") == "manual_calibrated":
                 status = "已人工校正" if item.get("manual_calibration") else "未人工校正"
                 cells[1] += f'<br><span class="calibration-tag">{status}</span>'
-        html.append("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>")
-    html.append("</tbody></table></div>")
+        if admin_cards:
+            html.append(_admin_match(headers,cells,event.get("league",sport.upper())))
+        else:
+            html.append("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>")
+    html.append("</div>" if admin_cards else "</tbody></table></div>")
     st.markdown("".join(html), unsafe_allow_html=True)
     explanation = "機率使用可取得的球隊統計；球員／傷停／輪換未完整建模。足球結算為90分鐘含補時，不含延長及PK。半贏與半輸分開列；模型參考盤及無賽前時間證據者不計績效。"
     if member_view:

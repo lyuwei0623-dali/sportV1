@@ -8,7 +8,6 @@ from time_utils import TAIPEI
 from v4_jobs import _odds
 from v4_members import member_html, read_feed
 from v4_pipeline import quota_summary
-from v4_workspace import member_cards_enabled
 from urllib.request import Request, urlopen
 
 
@@ -66,8 +65,7 @@ def render(st, store):
                 if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else "未啟用；不代表 GitHub Actions 設定。"))
     slots = "09:20／12:08／18:08／19:25" if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else "12:08／18:08"
     st.caption(f"APP 備援（{slots}）：" + status())
-    st.caption("只讀取會員可見的快照，不重算、不發布。會員端預設賽事卡：" +
-               ("開" if member_cards_enabled() else "關"))
+    st.caption("此處核對資料庫已存結果，不含會員賽事卡的暫存比分。不重算、不發布。")
     now = datetime.now(TAIPEI)
     today = now.date()
     selected = st.date_input("實際比賽日（台灣）", today + timedelta(days=1),
