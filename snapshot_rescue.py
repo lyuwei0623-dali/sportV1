@@ -40,7 +40,11 @@ def check(now, state, factory=create_store):
         return
     for sport in SPORTS:
         try:
-            report = run_one(store, sport, tick[0])
+            if os.getenv("V4_EARLY_SNAPSHOTS") == "1":
+                from early_snapshots import run_early
+                report = run_early(store, sport, "recover")
+            else:
+                report = run_one(store, sport, tick[0])
             state[sport] = report["status"]
         except Exception:
             # Continue other sports. No raw HTTP payload, stack trace or secrets.
@@ -80,7 +84,8 @@ def status():
         if not state.get("tick"):
             return "等待檢查"
         day, slot = state["tick"]
-        labels = {"saved": "已保存", "existing_preserved": "已有快照", "no_events": "無賽程"}
+        labels = {"saved": "已保存", "existing_preserved": "已有快照", "no_events": "無賽程",
+                  "staged": "已補存", "nothing_to_fill": "沒有可補新資料", "published_preserved": "保留發布版"}
         rows = [name + " " + labels.get(state.get(sport), "未完成")
                 for sport, name in zip(SPORTS, ("足球", "NBA", "MLB"))]
         return f"{day} {slot} 時段｜" + "、".join(rows)

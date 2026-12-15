@@ -51,6 +51,7 @@ def _check_revision(current, expected):
 class SnapshotStore(Protocol):
     def save_automatic(self, sport: str, date_key: str, payload: dict[str, Any], *, expected_revision=_UNSET) -> None: ...
     def publish_automatic(self, sport: str, date_key: str) -> None: ...
+    def save_early_automatic(self, sport, date_key, payload, *, expected, not_after=None) -> None: ...
     def save_manual_published(self, sport: str, date_key: str, payload: dict[str, Any]) -> None: ...
     def get_member_snapshot(self, sport: str, date_key: str) -> tuple[dict[str, Any] | None, str]: ...
     def get_automatic_snapshot(self, sport: str, date_key: str) -> dict[str, Any] | None: ...
@@ -96,6 +97,26 @@ class LocalSnapshotStore:
                 VALUES(?,?,?,?) ON CONFLICT(sport,date_key) DO UPDATE SET
                 automatic_payload=excluded.automatic_payload, automatic_at=excluded.automatic_at""",
                 (sport, date_key, json.dumps(payload, ensure_ascii=False), _now()))
+
+    def save_early_automatic(self, sport, date_key, payload, *, expected, not_after=None):
+        """Save only into the same unpublished automatic version."""
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT automatic_payload,published_payload FROM snapshots WHERE sport=? AND date_key=?",
+                               (sport, date_key)).fetchone()
+            current = json.loads(row[0]) if row and row[0] else None
+            if (row is not None) != (expected is not None) or (row and row[1] is not None) or current != expected:
+                raise StorageError("預先快照已有其他版本；本次未寫入", code="STORAGE_CONFLICT")
+            stamp = _now()
+            if not_after is not None and datetime.fromisoformat(stamp) >= not_after:
+                raise StorageError("寫入前賽事已開賽；本次未寫入", code="STORAGE_CONFLICT")
+            data = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+            if row:
+                conn.execute("UPDATE snapshots SET automatic_payload=?,automatic_at=? WHERE sport=? AND date_key=?",
+                             (data, stamp, sport, date_key))
+            else:
+                conn.execute("INSERT INTO snapshots(sport,date_key,automatic_payload,automatic_at) VALUES(?,?,?,?)",
+                             (sport, date_key, data, stamp))
 
     def publish_automatic(self, sport: str, date_key: str) -> None:
         with self._connection() as conn:
@@ -228,6 +249,28 @@ class SupabaseSnapshotStore:
         else:
             # No upsert: a simultaneous insert must fail, not overwrite.
             self._request("POST",f"/{self.TABLE}",body=record,headers={"Prefer":"return=minimal"})
+
+    def save_early_automatic(self, sport, date_key, payload, *, expected, not_after=None):
+        if expected is None:
+            if not_after is not None and datetime.fromisoformat(_now()) >= not_after:
+                raise StorageError("寫入前賽事已開賽；本次未寫入", code="STORAGE_CONFLICT")
+            self.insert_automatic(sport, date_key, payload)
+            return
+        row = self._row(sport, date_key)
+        if not row or row.get("published_payload") is not None or row.get("automatic_payload") != expected:
+            raise StorageError("預先快照已有其他版本；本次未寫入", code="STORAGE_CONFLICT")
+        stamp = _now()
+        if not_after is not None and datetime.fromisoformat(stamp) >= not_after:
+            raise StorageError("寫入前賽事已開賽；本次未寫入", code="STORAGE_CONFLICT")
+        prior_at = row.get("automatic_at")
+        rows = self._request("PATCH", f"/{self.TABLE}",
+                             params={"sport": f"eq.{sport}", "date_key": f"eq.{date_key}",
+                                     "automatic_at": f"eq.{prior_at}" if prior_at else "is.null",
+                                     "published_payload": "is.null"},
+                             body={"automatic_payload": payload, "automatic_at": stamp},
+                             headers={"Prefer": "return=representation"})
+        if not isinstance(rows, list) or len(rows) != 1:
+            raise StorageError("預先快照發生競爭；本次未覆蓋", code="STORAGE_CONFLICT")
 
     def publish_automatic(self, sport: str, date_key: str) -> None:
         row = self._row(sport, date_key)

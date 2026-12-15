@@ -221,11 +221,11 @@ def _nba_projection(event: Event, team_profiles: dict[int, dict[str, float]]) ->
     return basketball_projection(_clamp(home_rate, 92, 132), _clamp(away_rate, 90, 130), source)
 
 
-def build_mlb_snapshot(day: date) -> DailySnapshot:
+def build_mlb_snapshot(day: date, *, select=None) -> DailySnapshot:
     events = fetch_session_events(fetch_mlb_events, day)
     if not events:
         raise NoEventsError("當日沒有可建立的 MLB 賽事；未覆蓋既有快照")
-    active = [e for e in events if _upcoming(e)]
+    active = [e for e in events if _upcoming(e) and (select is None or select(e))]
     team_profiles = fetch_mlb_team_profiles(active, day + timedelta(days=1)) if active else {}
     pitcher_profiles = fetch_mlb_pitcher_profiles(active, day + timedelta(days=1)) if active else {}
     notes = ["MLB Stats API 賽程、球隊打擊／投球、預定先發"]
@@ -237,6 +237,9 @@ def build_mlb_snapshot(day: date) -> DailySnapshot:
         notes.append("讓分／大小線暫不可用")
     analyses: list[EventAnalysis] = []
     for event in events:
+        if select is not None and event not in active:
+            analyses.append(EventAnalysis(event, None, None, ()))
+            continue
         if not _upcoming(event):
             analyses.append(_schedule_only(event))
             continue
@@ -257,11 +260,11 @@ def build_mlb_snapshot(day: date) -> DailySnapshot:
     return DailySnapshot("mlb", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes))
 
 
-def build_nba_snapshot(day: date) -> DailySnapshot:
+def build_nba_snapshot(day: date, *, select=None) -> DailySnapshot:
     events = fetch_session_events(fetch_nba_events, day)
     if not events:
         raise NoEventsError("當日沒有可建立的 NBA 賽事；未覆蓋既有快照")
-    active = [e for e in events if _upcoming(e)]
+    active = [e for e in events if _upcoming(e) and (select is None or select(e))]
     team_profiles = fetch_nba_team_profiles(active, day + timedelta(days=1)) if active else {}
     injury_report = fetch_report() if active else None
     lineup_fit = load_lineup_fit() if injury_report else {}
@@ -274,6 +277,9 @@ def build_nba_snapshot(day: date) -> DailySnapshot:
         notes.append("讓分／大小線暫不可用")
     analyses: list[EventAnalysis] = []
     for event in events:
+        if select is not None and event not in active:
+            analyses.append(EventAnalysis(event, None, None, ()))
+            continue
         if not _upcoming(event):
             analyses.append(_schedule_only(event))
             continue
@@ -299,7 +305,7 @@ def build_nba_snapshot(day: date) -> DailySnapshot:
     return DailySnapshot("nba", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes))
 
 
-def build_football_snapshot(day: date) -> DailySnapshot:
+def fetch_football_session(day: date) -> tuple[list[Event], bool]:
     try:
         events = fetch_session_events(fetch_football_events, day)
         fallback = False
@@ -309,9 +315,14 @@ def build_football_snapshot(day: date) -> DailySnapshot:
     except ProviderError:
         events = fetch_session_events(fetch_espn_football_events, day)
         fallback = True
+    return events, fallback
+
+
+def build_football_snapshot(day: date, *, select=None) -> DailySnapshot:
+    events, fallback = fetch_football_session(day)
     if not events:
         raise NoEventsError("當日沒有可建立的歐洲足球賽事；未覆蓋既有快照")
-    active = [e for e in events if _upcoming(e)]
+    active = [e for e in events if _upcoming(e) and (select is None or select(e))]
     if not active:
         return DailySnapshot("football",day.isoformat(),utc_now_iso(),tuple(_schedule_only(e) for e in events),("僅顯示賽程，未建立事後預測",))
     if fallback:
@@ -344,6 +355,9 @@ def build_football_snapshot(day: date) -> DailySnapshot:
             notes.append(f"{league} 讓分／大小線暫不可用")
     analyses: list[EventAnalysis] = []
     for event in events:
+        if select is not None and event not in active:
+            analyses.append(EventAnalysis(event, None, None, ()))
+            continue
         if not _upcoming(event):
             analyses.append(_schedule_only(event))
             continue

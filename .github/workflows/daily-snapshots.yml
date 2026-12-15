@@ -1,9 +1,13 @@
 name: Daily noon member snapshots
 on:
   schedule:
+    # Prior evening (19:17 Taipei) saves the day-after schedule only.
+    - cron: '17 11 * * *'
+    # Morning (09:13 Taipei) builds the model before the noon recovery window.
+    - cron: '13 1 * * *'
     # UTC 04:00 = Asia/Taipei 12:00. GitHub may delay scheduled jobs.
     - cron: '0 4 * * *'
-    # Off-hour recovery passes. The first successful insert wins for this Taipei key.
+    # Off-hour recovery passes; schedule and morning are explicitly opt-in.
     - cron: '23 4 * * *'
     - cron: '43 12 * * *'
   workflow_dispatch:
@@ -11,7 +15,10 @@ permissions:
   contents: read
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (vars.V4_EARLY_SNAPSHOTS == '1' ||
+       (github.event.schedule != '17 11 * * *' && github.event.schedule != '13 1 * * *'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -36,10 +43,19 @@ jobs:
       - name: Save member-visible snapshot without replacing manual release
         env:
           REQUIRE_SUPABASE: '1'
+          V4_EARLY_SNAPSHOTS: ${{ vars.V4_EARLY_SNAPSHOTS }}
+          SNAPSHOT_SPORT: ${{ matrix.sport }}
+          SNAPSHOT_CRON: ${{ github.event.schedule }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-        run: python daily_snapshots.py --sport ${{ matrix.sport }}
+        run: |
+          case "$SNAPSHOT_CRON" in
+            '17 11 * * *') phase=schedule ;;
+            '13 1 * * *') phase=early ;;
+            *) phase=recover ;;
+          esac
+          python daily_snapshots.py --sport "$SNAPSHOT_SPORT" --phase "$phase"
