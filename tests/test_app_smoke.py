@@ -34,6 +34,32 @@ class AppSmoke(unittest.TestCase):
                 self.assertFalse(at.date_input)
                 self.assertEqual(at.radio[0].label,"登入身分")
 
+    def test_v4_login_roles_and_short_member_credentials(self):
+        with tempfile.TemporaryDirectory() as root:
+            store=LocalSnapshotStore(str(Path(root)/"db"))
+            members=MagicMock()
+            members.login.return_value={"id":"test-id","session":"b"*64}
+            members.validate.return_value={"ok":True,"label":"測試會員","expires_at":"2099-01-01T00:00:00Z"}
+            with patch.dict(os.environ,{"APP_ADMIN_PASSWORD":"test-admin-only"}), patch(
+                "storage.create_store",return_value=(store,"test")
+            ), patch("membership_ui.repository",return_value=members), patch(
+                "membership.MemberRepository",return_value=members
+            ), patch("membership_ui.browser_device",return_value="a"*64):
+                at=AppTest.from_file(str(Path(__file__).resolve().parents[1]/"app.py")).run()
+                self.assertEqual(at.subheader[0].value,"會員登入")
+                at.radio[0].set_value("管理員").run()
+                self.assertEqual(at.subheader[0].value,"管理員登入")
+                self.assertEqual([f.label for f in at.text_input],["登入密碼"])
+                at.text_input[0].set_value("unused-test-admin-entry").run()
+                at.radio[0].set_value("會員").run()
+                self.assertEqual(at.text_input[1].value,"")
+                at.text_input[0].set_value("ABCD2345")
+                at.text_input[1].set_value("Pa55Word")
+                at.button[0].click().run()
+                self.assertFalse(at.exception)
+                members.login.assert_called_once_with("ABCD2345","Pa55Word","a"*64)
+                self.assertEqual(at.session_state["role"],"member")
+
     def test_missing_credentials_fail_closed(self):
         with patch.dict(os.environ,{"APP_ADMIN_PASSWORD":"","APP_MEMBER_PASSWORD":""}):
             at=AppTest.from_file(str(Path(__file__).resolve().parents[1]/"app.py")).run()
