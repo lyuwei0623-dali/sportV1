@@ -64,7 +64,8 @@ def render(st, store):
     st.caption("分段抓取（本程序設定）：" +
                ("啟用：前一晚 19:17 存賽程，09:13 先算，12:00 起補漏。"
                 if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else "未啟用；不代表 GitHub Actions 設定。"))
-    st.caption("APP 備援（12:08／18:08）：" + status())
+    slots = "09:20／12:08／18:08／19:25" if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else "12:08／18:08"
+    st.caption(f"APP 備援（{slots}）：" + status())
     st.caption("只讀取會員可見的快照，不重算、不發布。會員端預設賽事卡：" +
                ("開" if member_cards_enabled() else "關"))
     now = datetime.now(TAIPEI)

@@ -66,7 +66,7 @@ def login(st, brand):
         st.html(css)
         st.html("""<header class="vd-login-hero">
           <span class="vd-login-monogram" aria-hidden="true">V</span>
-          <div><div class="vd-login-kicker">VIDALI SPORTS · V4.0</div><h1>維大力體育</h1></div>
+          <div><div class="vd-login-kicker">DALI SPORTS · V4.0 · 賽前快照版</div><h1>維大力體育</h1></div>
         </header>""")
         kind = st.radio("登入身分", ["會員", "管理員"], horizontal=True)
         login_id, device = "", None

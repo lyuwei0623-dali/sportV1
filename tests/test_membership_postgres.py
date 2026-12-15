@@ -66,6 +66,33 @@ class MembershipPostgresTests(unittest.TestCase):
         self.c.execute("reset role")
         self.assertEqual(self.c.execute("select count(*) from public.vd_members").fetchone()[0],2)
 
+    def test_generated_password_and_reset_through_real_member_functions(self):
+        from membership import MemberRepository, MemberError
+        from storage import SupabaseSnapshotStore
+        from psycopg import sql
+        connection = self.c
+        class LocalRPC(MemberRepository):
+            def rpc(self, name, **params):
+                args = sql.SQL(",").join(sql.SQL("{} => %s").format(sql.Identifier(k)) for k in params)
+                query = sql.SQL("select public.{}({})").format(sql.Identifier(name), args)
+                return connection.execute(query, tuple(params.values())).fetchone()[0]
+        self.c.execute("set role service_role")
+        repo = LocalRPC(SupabaseSnapshotStore("https://fixture.invalid","offline"))
+        issued = repo.issue("isolated")
+        login = issued["login_id"].lower()
+        self.assertEqual((len(login), len(issued["password"])), (8, 8))
+        device = "a"*64
+        session = repo.login(login, issued["password"], device)
+        self.assertTrue(repo.validate(session, device))
+        with self.assertRaises(MemberError):
+            repo.login(login, issued["password"], "b"*64)
+        new = repo.manage(session["id"], "reset_password")["password"]
+        self.assertEqual(len(new),8)
+        self.assertFalse(repo.validate(session, device))
+        with self.assertRaises(MemberError):
+            repo.login(login, issued["password"], device)
+        self.assertTrue(repo.validate(repo.login(login, new, device), device))
+
     def test_first_device_atomic_under_concurrency(self):
         def login(device):
             with self.connect() as c:

@@ -9,6 +9,7 @@ from storage import SupabaseSnapshotStore, create_store
 from time_utils import TAIPEI
 
 SLOTS = ("12:08", "18:08")
+EARLY_SLOTS = {"09:20": "early", "19:25": "schedule"}
 SPORTS = ("football", "nba", "mlb")
 _lock = Lock()
 _thread = None
@@ -19,7 +20,8 @@ def due(now):
     if now.tzinfo is None:
         raise ValueError("timezone required")
     local = now.astimezone(TAIPEI)
-    slots = [slot for slot in SLOTS if slot <= local.strftime("%H:%M")]
+    available = sorted((*SLOTS, *EARLY_SLOTS)) if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else SLOTS
+    slots = [slot for slot in available if slot <= local.strftime("%H:%M")]
     # On a late process start run only the most recent slot. Never backfill yesterday.
     return (local.date(), slots[-1]) if slots else None
 
@@ -42,7 +44,10 @@ def check(now, state, factory=create_store):
         try:
             if os.getenv("V4_EARLY_SNAPSHOTS") == "1":
                 from early_snapshots import run_early
-                report = run_early(store, sport, "recover")
+                phase = EARLY_SLOTS.get(tick[1], "recover")
+                if phase == "early" and now.astimezone(TAIPEI).hour >= 12:
+                    phase = "recover"
+                report = run_early(store, sport, phase)
             else:
                 report = run_one(store, sport, tick[0])
             state[sport] = report["status"]

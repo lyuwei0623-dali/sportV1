@@ -10,6 +10,26 @@ from v4_members import member_data
 
 
 class AcceptanceTests(TestCase):
+    def test_schedule_only_in_member_cards_not_counted_as_prediction(self):
+        from v4_members import member_html
+        now = datetime.fromisoformat("2030-09-01T10:00:00+08:00")
+        event = dict(event_id="fixture-1", sport="football", league="英超",
+                     kickoff="2030-09-01T18:00Z", home="Home", away="Away")
+        item = dict(event=event, schedule_observed_at=now.isoformat(), projection=None)
+        snap = dict(sport="football", date_key="2030-09-01",
+                    date_policy=SESSION_POLICY, events=[item])
+        feed = member_data([dict(sport="football", date_key=snap["date_key"],
+                                 automatic_payload=snap)], now)
+        game, = feed["games"]
+        self.assertTrue(game["schedule_seen_pregame"])
+        self.assertFalse(game["verified"])
+        self.assertIsNone(game["score"])
+        self.assertEqual(coverage(feed, datetime(2030,9,2).date())[2]["賽前模型"], 0)
+        html = member_html(feed)
+        self.assertIn("已收錄，等候模型", html)
+        self.assertNotIn('src="demo.js"', html)
+        self.assertNotIn('src="lab.js"', html)
+
     def test_capture_time_not_query_time(self):
         now = datetime.fromisoformat("2030-09-02T15:00:00+08:00")
         events = []

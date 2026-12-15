@@ -145,7 +145,43 @@ class TestEarlySnapshots(TestCase):
         self.assertEqual(str(phase_day("early",t(MORNING))),KEY)
         self.assertEqual(str(phase_day("recover",t(LATE))),KEY)
         self.assertIsNone(phase_day("early",t(NOON)))
-        self.assertIsNone(phase_day("schedule",t(LATE)))
+        self.assertEqual(str(phase_day("schedule",t(LATE))),"2030-11-14")
+        self.assertIsNone(phase_day("schedule",t(MORNING)))
+
+    def test_delayed_evening_after_midnight_and_missing_fixture(self):
+        delayed = "2030-11-13T04:29:00+08:00"
+        report = self.stage("schedule", delayed, events=self.events[:3])
+        self.assertEqual((report["date_key"], report["events"], report["models"]), (KEY,3,0))
+        report = self.stage("early", MORNING, ("0","1","2","3"))
+        self.assertEqual((report["new_fixtures"], report["models"]), (1,4))
+        self.assertEqual(self.stage("recover", NOON)["status"], "nothing_to_fill")
+        self.assertEqual(len(self.read()["events"]),4)
+
+    def test_backup_uses_early_slots_only_when_enabled(self):
+        import os
+        import snapshot_rescue as rescue
+        db = Mock(spec=SupabaseSnapshotStore)
+        state = {}
+        with patch.dict(os.environ, {"V4_EARLY_SNAPSHOTS":"1"}), patch(
+                "early_snapshots.run_early",return_value={"status":"staged"}) as run:
+            for hour, minute, phase in [(9,20,"early"),(12,8,"recover"),(19,25,"schedule")]:
+                now = datetime.fromisoformat(MORNING).replace(hour=hour, minute=minute)
+                run.reset_mock()
+                for _ in range(2):
+                    rescue.check(now,state,lambda:(db,""))
+                self.assertEqual([call.args[2] for call in run.call_args_list],[phase]*3)
+
+    def test_delayed_morning_after_noon_recovers(self):
+        import daily_snapshots as daily
+        import os
+        db = Mock(spec=SupabaseSnapshotStore)
+        with patch.dict(os.environ, {"V4_EARLY_SNAPSHOTS":"1"}), patch(
+                "daily_snapshots.datetime") as clock, patch("builtins.print"), patch(
+                "daily_snapshots.create_store",return_value=(db,"")), patch(
+                "early_snapshots.run_early",return_value={"status":"staged"}) as run:
+            clock.now.return_value = datetime.fromisoformat(NOON)
+            self.assertEqual(daily.main(["--sport","football","--phase","early"]),0)
+            run.assert_called_once_with(db,"football","recover")
 
     def test_partial_market_same_book_can_fill_without_rewriting_existing_line(self):
         old = Market("same",MORNING,-.5,None,{"spread:home":1.9},{"spread":MORNING},"same-id").__dict__

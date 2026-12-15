@@ -25,7 +25,10 @@ def phase_day(phase, now):
         raise ValueError("需要含時區時間")
     t = now.astimezone(TAIPEI)
     if phase == "schedule":
-        return t.date() + timedelta(days=1) if t.hour >= 19 else None
+        # A delayed evening run can still stage the same slate before morning.
+        if t.hour >= 19:
+            return t.date() + timedelta(days=1)
+        return t.date() if t.hour < 9 else None
     if phase == "early":
         return t.date() if 9 <= t.hour < 12 else None
     if phase == "recover":
@@ -143,7 +146,8 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
         return {**report, "status": "no_events"}
     now = clock()
     stamp = parse_time(candidate.generated_at)
-    if phase_day(phase, now) != day:
+    if phase_day(phase, now) != day and not (
+            phase == "early" and phase_day("recover", now) == day):
         return {**report, "status": "missed_slot"}
     if candidate.sport != sport or candidate.date_key != key or not stamp or not observed.replace(microsecond=0) <= stamp <= now:
         raise ProviderError("預先快照來源的運動、日期或觀測時間不符")
@@ -157,7 +161,7 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
         event = fresh["event"]
         ident = event["event_id"]
         kickoff = parse_time(event["kickoff"])
-        if not ident or ident in seen or event.get("sport") != sport or not session_day_matches(kickoff, day):
+        if not kickoff or not ident or ident in seen or event.get("sport") != sport or not session_day_matches(kickoff, day):
             raise ProviderError("預先快照賽事識別或日期不符")
         seen.add(ident)
         old = rows.get(ident)

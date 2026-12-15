@@ -62,7 +62,12 @@ def main(argv=None):
         return 0
     if staged:
         from early_snapshots import phase_day, run_early
-        target = phase_day(args.phase, datetime.now(timezone.utc))
+        observed = datetime.now(timezone.utc)
+        # A delayed 09:13 invocation must not become a no-op after noon.
+        # Continue only for the current noon key, never replay a stale forecast.
+        if args.phase == "early" and phase_day("early", observed) is None:
+            args.phase = "recover"
+        target = phase_day(args.phase, observed)
         if target is None:
             print(json.dumps({"sport": args.sport, "phase": args.phase, "status": "missed_slot"}, ensure_ascii=False))
             return 0
