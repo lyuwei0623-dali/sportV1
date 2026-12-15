@@ -31,7 +31,37 @@ class MembershipTests(unittest.TestCase):
             args = rpc.call_args.kwargs
             self.assertNotIn(out["password"], str(args))
             self.assertTrue(password_matches(out["password"], args["p_password_hash"]))
-            self.assertRegex(out["login_id"], r"^VD-[A-F0-9]{12}$")
+            self.assertRegex(out["login_id"], r"^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$")
+            self.assertRegex(out["password"], r"^[A-Za-z0-9]{8}$")
+
+    def test_issue_retries_only_explicit_collision(self):
+        conflict = {"reason": "login_id_conflict"}
+        choices = list("Pa55Word" + "A"*8 + "B"*8)
+        with patch("membership.secrets.choice", side_effect=choices), patch.object(
+            self.repo, "rpc", side_effect=[conflict, {"id":"example"}]
+        ) as rpc:
+            out = self.repo.issue("測試")
+            self.assertEqual(out["login_id"], "BBBBBBBB")
+            self.assertNotEqual(rpc.call_args_list[0].kwargs["p_login_id"], out["login_id"])
+        with patch.object(self.repo, "rpc", return_value={}) as rpc:
+            with self.assertRaises(MemberError):
+                self.repo.issue("測試")
+            rpc.assert_called_once()
+
+    def test_short_id_is_case_insensitive_but_password_is_not(self):
+        encoded = password_hash("Pa55Word")
+        with patch.object(self.repo, "rpc", side_effect=[
+            {"password_hash":encoded},{"ok":True,"id":"id"},
+            {"password_hash":encoded},{"ok":False}]) as rpc:
+            self.repo.login(" AbCd2345 ", "Pa55Word", "a"*64)
+            self.assertEqual(rpc.call_args.kwargs["p_login_id"],"ABCD2345")
+            self.assertTrue(rpc.call_args.kwargs["p_password_ok"])
+            with self.assertRaises(MemberError):
+                self.repo.login("abcd2345", "pa55word", "a"*64)
+            self.assertFalse(rpc.call_args.kwargs["p_password_ok"])
+        with patch.object(self.repo, "rpc") as rpc, self.assertRaises(MemberError):
+            self.repo.login("ABCD23456", "Pa55Word", "a"*64)
+        rpc.assert_not_called()
 
     def test_login_sends_expected_hash_and_no_raw_device_or_password(self):
         encoded = password_hash("sample-only")
@@ -65,6 +95,7 @@ class MembershipTests(unittest.TestCase):
         with patch.object(self.repo,"rpc",return_value={"ok":True}) as rpc:
             result=self.repo.manage("id","reset_password")
             self.assertTrue(password_matches(result["password"],rpc.call_args.kwargs["p_password_hash"]))
+            self.assertRegex(result["password"], r"^[A-Za-z0-9]{8}$")
         with self.assertRaises(MemberError):
             self.repo.manage("id","grant_admin")
 
