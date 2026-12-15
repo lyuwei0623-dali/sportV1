@@ -54,6 +54,7 @@
 .st-key-v4_login [data-testid="stCaptionContainer"] * { color: #c0c2d0; }
 /* Streamlit injects its own BaseWeb backgrounds after this stylesheet.
    Set the actual painting surfaces as well as the input, not just the wrapper. */
+.st-key-v4_login [data-testid="stTextInputRootElement"],
 .st-key-v4_login [data-testid="stTextInput"] [data-baseweb="input"],
 .st-key-v4_login [data-testid="stTextInput"] [data-baseweb="base-input"] {
   color: #fcf4e3 !important;
