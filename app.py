@@ -32,6 +32,7 @@ TZ_TAIPEI = ZoneInfo("Asia/Taipei")
 SECRET_NAMES = (
     "APP_ADMIN_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY",
     "API_FOOTBALL_KEY", "API_FOOTBALL_INCLUDE_INJURIES", "THE_ODDS_API_KEY", "ODDS_API_KEY", "ODDS_REGIONS", "REQUIRE_SUPABASE",
+    "V4_MEMBER_VIEW", "V4_SNAPSHOT_RESCUE",
 )
 
 
@@ -189,7 +190,25 @@ def _manual_calibration_panel(st, store, automatic: dict, sport: str, day: str, 
     st.rerun()
 
 
-def _member_page(store) -> None:
+@st.cache_data(ttl=180, max_entries=4, show_spinner=False)
+def _v4_feed(endpoint, day_key, _store):
+    from v4_members import read_feed
+    return read_feed(_store, datetime.now(TZ_TAIPEI))
+
+
+def _member_page(store, member_info=None) -> None:
+    if os.environ.get("V4_MEMBER_VIEW") == "1" and st.toggle("V4.0 賽事卡", value=True):
+        from v4_members import member_html
+        from storage import SupabaseSnapshotStore
+        if not isinstance(store, SupabaseSnapshotStore):
+            raise StorageError("V4 需永久快照資料庫。", code="STORAGE_CONFIG")
+        st.caption("台灣 12:00 起排程更新隔日賽事，可能延遲。日期列為實際比賽日，保存後畫面快取最長 3 分鐘。")
+        feed = _v4_feed(store.base, _taiwan_day(), store)
+        if member_info is not None:
+            # Revalidate after a potentially slow network read, even on a cache hit.
+            member_info = require_active_member(st, MemberRepository(store), show_caption=False)
+        st.iframe(member_html(feed, (member_info or {}).get("expires_at")), height=840)
+        return
     _brand()
     st.caption("每日台灣時間中午 12:00 開始更新賽事，儲存完成後即可查詢；人工校正版優先顯示。")
     st.caption("選擇查詢日後，顯示隔日台灣時間 00:00～23:59 的賽事。")
@@ -314,8 +333,8 @@ def _storage_error(exc, role):
 @st.fragment(run_every="30s")
 def _guarded_member_page(store):
     try:
-        require_active_member(st, MemberRepository(store))
-        _member_page(store)
+        info = require_active_member(st, MemberRepository(store))
+        _member_page(store, info)
     except (StorageError, MemberError) as exc:
         _storage_error(exc, "member")
     except Exception as exc:
@@ -326,16 +345,21 @@ def _guarded_member_page(store):
 def main() -> None:
     st.set_page_config(page_title=APP_NAME, page_icon="⚾", layout="wide")
     _load_secrets()
+    from snapshot_rescue import ensure_started
+    ensure_started()
     role = _login()
     store = None
     try:
         store, storage_label = create_store()
         if role == "admin":
-            page = st.radio("功能", ["管理快照", "會員畫面預覽", "會員管理"], horizontal=True)
+            page = st.radio("功能", ["管理快照", "會員畫面預覽", "會員管理", "V4 驗收"], horizontal=True)
             if page == "管理快照":
                 _admin_page(store, storage_label)
             elif page == "會員管理":
                 member_management(st, MemberRepository(store))
+            elif page == "V4 驗收":
+                from v4_acceptance import render as render_acceptance
+                render_acceptance(st, store)
             else:
                 _member_page(store)
         else:

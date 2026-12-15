@@ -787,10 +787,10 @@ def fetch_odds(sport_key: str, *, regions: str | None = None) -> list[dict[str, 
     })
 
 
-def _market_from_book(book: dict[str, Any], event: Event) -> Market | None:
+def _market_from_book(book: dict[str, Any], event: Event, *, now=None) -> Market | None:
     """Only coherent, fresh two-sided lines/prices from one bookmaker."""
     lines, prices, timestamps = {}, {}, {}
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
     for market in book.get("markets", []):
         kind = {"h2h":"moneyline","spreads":"spread","totals":"total"}.get(market.get("key"))
         stamp = parse_time(market.get("last_update") or book.get("last_update"))
@@ -829,11 +829,12 @@ def _market_from_book(book: dict[str, Any], event: Event) -> Market | None:
                   lines.get("spread"),lines.get("total"),prices,timestamps)
 
 
-def market_for_event(event: Event, odds_events: Iterable[dict[str, Any]]) -> Market | None:
+def market_for_event(event: Event, odds_events: Iterable[dict[str, Any]], *, now=None) -> Market | None:
     """Match teams AND kickoff; fail closed on ambiguous/doubleheader matches."""
     from dataclasses import replace
     start = parse_time(event.kickoff)
-    if start is None or start <= datetime.now(timezone.utc):
+    now = now or datetime.now(timezone.utc)
+    if start is None or start <= now:
         return None
     matches = []
     for odds_event in odds_events:
@@ -847,7 +848,7 @@ def market_for_event(event: Event, odds_events: Iterable[dict[str, Any]]) -> Mar
         return None
     choices = []
     for book in matches[0].get("bookmakers", []):
-        market = _market_from_book(book,event)
+        market = _market_from_book(book, event, now=now)
         if market:
             completeness = int(market.spread_line is not None)+int(market.total_line is not None)
             choices.append((completeness, int(book.get("key")=="pinnacle"), market.updated_at, market))

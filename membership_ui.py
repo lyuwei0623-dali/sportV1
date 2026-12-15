@@ -96,7 +96,7 @@ def login(st, brand):
     st.stop()
 
 
-def require_active_member(st, repo):
+def require_active_member(st, repo, *, show_caption=True):
     try:
         info = repo.validate(st.session_state.get("member_session"), st.session_state.get("_browser_device"))
     except (MemberError, StorageError):
@@ -105,7 +105,9 @@ def require_active_member(st, repo):
     if not info:
         clear_member(st)
         st.rerun()
-    st.caption(f"會員：{info['label']}｜有效至 {taipei_time(info['expires_at'])}（台灣時間）")
+    if show_caption:
+        st.caption(f"會員：{info['label']}｜有效至 {taipei_time(info['expires_at'])}（台灣時間）")
+    return info
 
 
 def member_management(st, repo):

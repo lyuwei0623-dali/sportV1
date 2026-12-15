@@ -1,0 +1,175 @@
+"""One bounded maintenance pass. Writes and metered odds are independently opt-in."""
+import argparse
+import json
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+from providers import FOOTBALL_LEAGUES, HTTP_TIMEOUT, ODDS_URL
+from service import fetch_session_results
+from storage import StorageError, SupabaseSnapshotStore, create_store
+from time_utils import TAIPEI, SESSION_POLICY, parse_time
+from v4_pipeline import plan_refresh, preview_refresh, preview_results, quota_summary
+
+
+def utc():
+    return datetime.now(timezone.utc)
+
+
+def _odds(key, league=None):
+    # No generic retries on a metered operation; never log URLs, responses or exceptions.
+    params = {"apiKey": key}
+    url = "https://api.the-odds-api.com/v4/sports/"
+    if league:
+        code = {"NBA": "basketball_nba", "MLB": "baseball_mlb"}.get(league)
+        url = ODDS_URL.format(sport=code or FOOTBALL_LEAGUES[league][0])
+        params.update(regions="us" if league == "NBA" else "eu",
+                      markets="h2h,spreads,totals", dateFormat="iso", oddsFormat="decimal")
+    with urlopen(url + "?" + urlencode(params), timeout=HTTP_TIMEOUT) as response:
+        credit = quota_summary(dict(response.headers)).get("x-requests-remaining")
+        data = json.load(response) if league else []
+        if not isinstance(data, list):
+            raise ValueError("invalid odds batch")
+        return credit, data
+
+
+class Budget:
+    """Single serial job, cost capped across all leagues and dates, no guessed balance."""
+    def __init__(self, key, cap, reserve):
+        if not 0 <= cap <= 24 or reserve < 0:
+            raise ValueError("invalid limits")
+        self.key, self.cap, self.reserve = key, cap, reserve
+        self.remaining = None
+        self.batches = {}
+        self.failed = False
+
+    def fetch(self, league):
+        if league in self.batches:
+            return self.batches[league]
+        if not self.key or self.failed or self.cap < 3:
+            return []
+        try:
+            if self.remaining is None:
+                self.remaining, _ = _odds(self.key)
+            if self.remaining is None:
+                self.failed = True
+                return []
+            if self.remaining < self.reserve + 3:
+                return []
+            self.cap -= 3
+            balance, batch = _odds(self.key, league)
+            self.batches[league] = batch
+            if balance is None:
+                self.failed = True
+            else:
+                self.remaining = min(self.remaining - 3, balance)
+            return batch
+        except Exception:
+            self.failed = True
+            return []
+
+
+def _commit(store, row, changes):
+    # Compare both timestamps in the same PATCH. A later manual edit must win.
+    filters = {"sport": "eq." + row["sport"], "date_key": "eq." + row["date_key"], "select": "sport"}
+    for name in ("automatic_at", "published_at"):
+        stamp = row[name]
+        if not parse_time(stamp) and (stamp is not None or row.get(name.replace("_at", "_payload"))):
+            raise StorageError("快照缺少版本時間", code="STORAGE_CONFLICT")
+        filters[name] = "eq." + stamp if stamp else "is.null"
+    rows = store._request("PATCH", "/" + store.TABLE, params=filters, body=changes,
+                          headers={"Prefer": "return=representation"})
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise StorageError("版本已變更，未重試", code="STORAGE_CONFLICT")
+
+
+def maintain(store, sport, key, budget, *, write=False, clock=utc):
+    row = store._row(sport, key.isoformat())
+    if not row:
+        return {"state": "empty"}
+    if row["sport"] != sport or row["date_key"] != key.isoformat():
+        raise ValueError("snapshot mismatch")
+    versions = {}
+    for name in ("automatic", "published"):
+        snap = row.get(name + "_payload")
+        if not snap or snap.get("date_policy") != SESSION_POLICY:
+            continue
+        if snap.get("sport") != sport or snap.get("date_key") != key.isoformat():
+            raise ValueError("snapshot mismatch")
+        versions[name] = snap
+    now = clock()
+    changes, report = {}, {"state": "unchanged"}
+    pending = any(not item.get("settlement") and parse_time(item["event"]["kickoff"]) < now
+                  for snap in versions.values() for item in snap["events"])
+    results = fetch_session_results(sport, key) if pending else {}
+    refresh_ids = set()
+    for name, snap in versions.items():
+        refreshed = added = 0
+        if name == "automatic" and not row.get("published_payload") and budget:
+            plan = plan_refresh(snap, clock(), 24)
+            batches = {league: budget.fetch(league) for league in plan}
+            if batches:
+                snap, refreshed = preview_refresh(snap, batches, clock(), 24)
+                if refreshed:
+                    snap["revision_id"] = uuid.uuid4().hex
+                    old = {i["event"]["event_id"]: i.get("captured_at")
+                           for i in row["automatic_payload"]["events"]}
+                    refresh_ids = {i["event"]["kickoff"] for i in snap["events"]
+                                   if i.get("captured_at") != old.get(i["event"]["event_id"])}
+                    report["refreshed"] = refreshed
+        if results:
+            snap, added = preview_results(snap, results, clock())
+        if added or refreshed:
+            changes[name + "_payload"] = snap
+            report[name + "_settled"] = added
+    if changes:
+        report["state"] = "preview"
+        if write:
+            stamp = clock()
+            if any(parse_time(start) <= stamp for start in refresh_ids):
+                raise ValueError("kickoff lock")
+            for field in list(changes):
+                changes[field.replace("_payload", "_at")] = stamp.isoformat()
+            _commit(store, row, changes)
+            report["state"] = "saved"
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--commit", action="store_true")
+    parser.add_argument("--odds-cap", type=int, default=0)
+    parser.add_argument("--reserve", type=int, default=100)
+    args = parser.parse_args()
+    if args.commit and os.getenv("V4_WRITE_ENABLED") != "1":
+        return 2
+    try:
+        if not os.getenv("SUPABASE_URL"):
+            return 2
+        store, _ = create_store()
+        if not isinstance(store, SupabaseSnapshotStore):
+            return 2
+        store.check_read_access()
+        budget = Budget(os.getenv("THE_ODDS_API_KEY") or os.getenv("ODDS_API_KEY"),
+                        args.odds_cap, args.reserve)
+    except Exception:
+        print("configuration_unavailable")
+        return 1
+    today, failed = utc().astimezone(TAIPEI).date(), False
+    for offset in (1, 0, 2):
+        key = today - timedelta(days=offset)
+        for sport in ("nba", "football", "mlb"):
+            try:
+                report = maintain(store, sport, key, budget if args.odds_cap else None, write=args.commit)
+            except Exception:
+                report, failed = {"state": "failed"}, True
+            print(json.dumps(dict(report, sport=sport, query_day=key.isoformat())))
+    print(json.dumps({"remaining": budget.remaining, "quota_unavailable": budget.failed,
+                      "batches": len(budget.batches)}))
+    return int(failed or budget.failed or (args.odds_cap > 0 and not budget.key))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
