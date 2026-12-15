@@ -22,7 +22,8 @@ class MembershipPostgresTests(unittest.TestCase):
                 if not c.execute("select 1 from pg_roles where rolname=%s",(role,)).fetchone():
                     c.execute("create role " + role + (" bypassrls" if role=="service_role" else ""))
             c.execute("grant usage on schema public to anon, authenticated, service_role")
-            c.execute((Path(__file__).resolve().parents[1]/"migrations/001_members.sql").read_text())
+            for migration in sorted((Path(__file__).resolve().parents[1]/"migrations").glob("*.sql")):
+                c.execute(migration.read_text())
 
     def setUp(self):
         self.c=self.connect()
@@ -47,6 +48,50 @@ class MembershipPostgresTests(unittest.TestCase):
         self.assertEqual(out["active"],1)
         for key in ("password_hash","device_hash","session_hash"):
             self.assertNotIn(key,str(out))
+
+    def test_short_id_issue_collision_and_login_preserve_legacy(self):
+        self.c.execute("set role service_role")
+        args = ("ABCD2345","short",self.encoded)
+        new = self.c.execute("select public.vd_member_issue(%s,%s,%s)",args).fetchone()[0]
+        self.assertTrue(new["id"])
+        self.assertEqual(self.c.execute("select public.vd_member_issue(%s,%s,%s)",args).fetchone()[0],
+                         {"reason":"login_id_conflict"})
+        result = self.c.execute("select public.vd_member_attempt(%s,%s,%s,%s,%s)",
+            ("ABCD2345",self.encoded,True,"a"*64,"b"*64)).fetchone()[0]
+        self.assertEqual(result["id"],new["id"])
+        self.assertTrue(self.attempt()["ok"])
+        with self.assertRaises(Exception):
+            self.c.execute("select public.vd_member_issue(%s,%s,%s)",
+                           ("ABCD23456","invalid",self.encoded))
+        self.c.execute("reset role")
+        self.assertEqual(self.c.execute("select count(*) from public.vd_members").fetchone()[0],2)
+
+    def test_generated_password_and_reset_through_real_member_functions(self):
+        from membership import MemberRepository, MemberError
+        from storage import SupabaseSnapshotStore
+        from psycopg import sql
+        connection = self.c
+        class LocalRPC(MemberRepository):
+            def rpc(self, name, **params):
+                args = sql.SQL(",").join(sql.SQL("{} => %s").format(sql.Identifier(k)) for k in params)
+                query = sql.SQL("select public.{}({})").format(sql.Identifier(name), args)
+                return connection.execute(query, tuple(params.values())).fetchone()[0]
+        self.c.execute("set role service_role")
+        repo = LocalRPC(SupabaseSnapshotStore("https://fixture.invalid","offline"))
+        issued = repo.issue("isolated")
+        login = issued["login_id"].lower()
+        self.assertEqual((len(login), len(issued["password"])), (8, 8))
+        device = "a"*64
+        session = repo.login(login, issued["password"], device)
+        self.assertTrue(repo.validate(session, device))
+        with self.assertRaises(MemberError):
+            repo.login(login, issued["password"], "b"*64)
+        new = repo.manage(session["id"], "reset_password")["password"]
+        self.assertEqual(len(new),8)
+        self.assertFalse(repo.validate(session, device))
+        with self.assertRaises(MemberError):
+            repo.login(login, issued["password"], device)
+        self.assertTrue(repo.validate(repo.login(login, new, device), device))
 
     def test_first_device_atomic_under_concurrency(self):
         def login(device):

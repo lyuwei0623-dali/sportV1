@@ -1,0 +1,18 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const nodes = { tabs: { addEventListener() {} }, report: {} };
+const sandbox = vm.createContext({ document: { getElementById: id => nodes[id] } });
+const page = fs.readFileSync(path.join(__dirname, '../v4/check.html'), 'utf8');
+vm.runInContext(page.match(/<script>([\s\S]*?)<\/script>/)[1], sandbox);
+for (let i = 0; i < 6; i++) vm.runInContext('render(' + i + ')', sandbox);
+vm.runInContext('render(3)', sandbox);
+assert.match(nodes.report.innerHTML, /沿用原版/);
+vm.runInContext('render(4)', sandbox);
+assert.match(nodes.report.innerHTML, /錯過期限/);
+vm.runInContext('render(5)', sandbox);
+assert.match(nodes.report.innerHTML, /09:13/);
+assert.match(nodes.report.innerHTML, /19:17/);
+assert.match(nodes.report.innerHTML, /只存賽程/);
+console.log('Six timeline scenarios passed.');

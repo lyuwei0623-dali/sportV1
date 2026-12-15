@@ -9,6 +9,7 @@ from storage import SupabaseSnapshotStore, create_store
 from time_utils import TAIPEI
 
 SLOTS = ("12:08", "18:08")
+EARLY_SLOTS = {"09:20": "early", "19:25": "schedule"}
 SPORTS = ("football", "nba", "mlb")
 _lock = Lock()
 _thread = None
@@ -19,7 +20,8 @@ def due(now):
     if now.tzinfo is None:
         raise ValueError("timezone required")
     local = now.astimezone(TAIPEI)
-    slots = [slot for slot in SLOTS if slot <= local.strftime("%H:%M")]
+    available = sorted((*SLOTS, *EARLY_SLOTS)) if os.getenv("V4_EARLY_SNAPSHOTS") == "1" else SLOTS
+    slots = [slot for slot in available if slot <= local.strftime("%H:%M")]
     # On a late process start run only the most recent slot. Never backfill yesterday.
     return (local.date(), slots[-1]) if slots else None
 
@@ -40,7 +42,14 @@ def check(now, state, factory=create_store):
         return
     for sport in SPORTS:
         try:
-            report = run_one(store, sport, tick[0])
+            if os.getenv("V4_EARLY_SNAPSHOTS") == "1":
+                from early_snapshots import run_early
+                phase = EARLY_SLOTS.get(tick[1], "recover")
+                if phase == "early" and now.astimezone(TAIPEI).hour >= 12:
+                    phase = "recover"
+                report = run_early(store, sport, phase)
+            else:
+                report = run_one(store, sport, tick[0])
             state[sport] = report["status"]
         except Exception:
             # Continue other sports. No raw HTTP payload, stack trace or secrets.
@@ -80,7 +89,8 @@ def status():
         if not state.get("tick"):
             return "等待檢查"
         day, slot = state["tick"]
-        labels = {"saved": "已保存", "existing_preserved": "已有快照", "no_events": "無賽程"}
+        labels = {"saved": "已保存", "existing_preserved": "已有快照", "no_events": "無賽程",
+                  "staged": "已補存", "nothing_to_fill": "沒有可補新資料", "published_preserved": "保留發布版"}
         rows = [name + " " + labels.get(state.get(sport), "未完成")
                 for sport, name in zip(SPORTS, ("足球", "NBA", "MLB"))]
         return f"{day} {slot} 時段｜" + "、".join(rows)

@@ -3,8 +3,19 @@ import hashlib
 import hmac
 import re
 import secrets
+import string
 
 from storage import StorageError, SupabaseSnapshotStore
+
+
+SHORT_LOGIN_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+PASSWORD_ALPHABET = string.ascii_letters + string.digits
+LEGACY_LOGIN = r"VD-[0-9A-F]{12}"
+SHORT_LOGIN = f"[{SHORT_LOGIN_ALPHABET}]{{8}}"
+
+
+def _member_password():
+    return "".join(secrets.choice(PASSWORD_ALPHABET) for _ in range(8))
 
 
 class MemberError(RuntimeError):
@@ -49,21 +60,29 @@ class MemberRepository:
         label = label.strip()
         if not label or len(label) > 80:
             raise MemberError("請填入1～80字的會員稱呼。")
-        login_id = "VD-" + secrets.token_hex(6).upper()
-        password = secrets.token_urlsafe(18)
-        result = self.rpc("vd_member_issue", p_login_id=login_id, p_label=label, p_password_hash=password_hash(password))
-        if not isinstance(result, dict) or not result.get("id"):
-            raise MemberError("會員建立結果無法確認；請先查會員清單，避免重複新增。")
-        return {**result, "login_id": login_id, "password": password}
+        password = _member_password()
+        encoded = password_hash(password)
+        for _ in range(5):
+            login_id = "".join(secrets.choice(SHORT_LOGIN_ALPHABET) for _ in range(8))
+            result = self.rpc("vd_member_issue", p_login_id=login_id, p_label=label, p_password_hash=encoded)
+            if isinstance(result, dict) and result.get("id"):
+                return {**result, "login_id": login_id, "password": password}
+            # Only an explicit uniqueness result is safe to retry; a network
+            # timeout could have created an account before the response was lost.
+            if not isinstance(result, dict) or result.get("reason") != "login_id_conflict":
+                raise MemberError("會員建立結果無法確認；請先查會員清單，避免重複新增。")
+        raise MemberError("會員編號暫時無法產生；請稍後重新建立。")
 
     def overview(self, page=0):
         return self.rpc("vd_member_overview", p_offset=max(0, int(page)) * 50)
 
     def login(self, login_id, password, device):
         device_hash = token_hash(device)
-        login_id = login_id.strip().upper()
-        if not re.fullmatch(r"VD-[0-9A-F]{12}", login_id) or not isinstance(password, str) or len(password) > 128:
+        login_id = login_id.strip() if isinstance(login_id, str) else ""
+        if (not login_id.isascii() or not re.fullmatch(rf"(?:{LEGACY_LOGIN}|{SHORT_LOGIN})", login_id.upper())
+                or not isinstance(password, str) or len(password) > 128):
             raise MemberError("會員編號或密碼不正確。")
+        login_id = login_id.upper()
         credential = self.rpc("vd_member_credential", p_login_id=login_id)
         # Unknown accounts still run one KDF. Never return the password hash to UI.
         encoded = (credential or {}).get("password_hash") or password_hash("dummy-not-a-real-account", "0" * 32)
@@ -88,7 +107,7 @@ class MemberRepository:
     def manage(self, member_id, action):
         if action not in {"renew", "disable", "delete", "reset_device", "reset_password"}:
             raise MemberError("不支援此會員操作。")
-        password = secrets.token_urlsafe(18) if action == "reset_password" else None
+        password = _member_password() if action == "reset_password" else None
         result = self.rpc("vd_member_manage", p_id=member_id, p_action=action,
                           p_password_hash=password_hash(password) if password else None)
         if not result or not result.get("ok"):

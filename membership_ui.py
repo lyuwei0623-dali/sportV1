@@ -65,7 +65,7 @@ def login(st, brand):
     login_id, device = "", None
     if kind == "會員":
         st.caption("使用管理員提供的會員編號及專屬密碼；首次登入綁定此瀏覽器。舊共用密碼不再適用。")
-        login_id = st.text_input("會員編號", placeholder="VD-…")
+        login_id = st.text_input("會員編號", placeholder="8 碼會員編號或原有 VD- 編號")
         device = browser_device()
         if not device:
             st.info("請允許瀏覽器網站儲存；準備完成後即可登入。")
@@ -116,7 +116,7 @@ def member_management(st, repo):
         st.error("僅管理員可操作會員管理。")
         st.stop()
     st.subheader("會員管理")
-    st.caption("開通起算七天；到期自動停止存取。裝置綁定指瀏覽器，不是不可複製的硬體鎖。")
+    st.caption("新編號與新密碼各 8 碼；原帳密仍有效。開通七天，到期自動停止存取。裝置綁定指瀏覽器，不是不可複製的硬體鎖。")
     page = int(st.number_input("會員清單頁碼", min_value=1, value=1, step=1))
     data = repo.overview(page - 1)
     columns = st.columns(4)
