@@ -7,7 +7,12 @@
 .st-key-v4_member_navigation{width:100%;min-width:0}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"]{display:flex;flex-wrap:wrap;gap:8px;width:100%;padding:5px;background:#101218;border:1px solid #292d36;border-radius:14px}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label{flex:1;justify-content:center;margin:0;min-height:44px;border:1px solid transparent;border-radius:10px;white-space:nowrap;cursor:pointer}
-:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label>:first-child:not(:has(p)){position:absolute;width:1px;height:1px;opacity:0}
+/* Native radio: keep the focusable input, stretch its option wrapper too. */
+:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] > div:has(>label){flex:1 1 0;min-width:0}
+:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label[data-testid="stRadioOption"]{width:100%;display:flex;justify-content:center;align-items:center}
+:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label > div:not([data-testid="stMarkdownContainer"]):not(:has(p)){display:none}
+:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label > [data-testid="stMarkdownContainer"]{padding:0;margin:0;text-align:center}
+:is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label:focus-within{outline:2px solid #f6cd80}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label p{color:#b6bfd0;font-weight:650}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label:has(input:checked){background:#382e21;border-color:#8a6937}
 :is(.st-key-v4_admin_navigation,.st-key-v4_member_navigation,.st-key-v4_snapshot_filters) [role="radiogroup"] label:has(input:checked) p{color:#ffda8f}
@@ -37,7 +42,7 @@
 .vd-match .pick{min-width:0;overflow-wrap:anywhere}
 @media(max-width:640px){.vd-match-odds{grid-template-columns:1fr}.vd-match-facts{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){
-.st-key-v4_admin_navigation [role="radiogroup"] label{flex-basis:44%}
+.st-key-v4_admin_navigation [role="radiogroup"] > div:has(>label){flex:1 1 44%}
 [data-testid="stMainBlockContainer"]:has(.st-key-v4_member_navigation){padding-inline:.45rem}
 .vd-fixture{font-size:.875rem;gap:8px}.vd-fixture time{max-width:3.3rem}
 .st-key-v4_counts [data-testid="stColumn"]{min-width:40%!important;flex:1 1 42%!important}
