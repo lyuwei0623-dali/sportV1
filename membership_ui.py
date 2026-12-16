@@ -28,7 +28,13 @@ def clear_member(st):
 
 
 def _open_guest(st):
-    st.query_params["view"] = "guest"
+    # Keep failed attempts and any active cooldown across navigation.
+    st.session_state.pop("_show_login", None)
+
+
+def _back_to_home(st):
+    st.button("返回賽事分析", key="v4_guest_entry", width="stretch",
+              on_click=_open_guest, args=(st,))
 
 
 def login(st, brand):
@@ -36,6 +42,7 @@ def login(st, brand):
     if not admin:
         brand()
         st.error("APP 尚未完成管理員登入設定；請設定 APP_ADMIN_PASSWORD。")
+        _back_to_home(st)
         st.stop()
     version = credential_version(admin, "independent-members-v1")
     if st.session_state.get("credential_version") != version:
@@ -74,7 +81,7 @@ def login(st, brand):
             st.html("""<div class="vd-intro">
               <div>DALI SPORTS　 /　 賽事中心</div>
               <h1>掌握每一場<br><em>開賽前的變化。</em></h1>
-              <p>提前看賽程，賽前補齊資料。<br>從會員賽事卡到管理後台，使用同一個入口。</p>
+              <p>登入後即可查看賽前預測與機率。<br>瀏覽賽程與歷史戰績不需要登入。</p>
               <div class="vd-pitch" aria-hidden="true"></div></div>""")
         with form:
             panel = st.container(key="v4_login")
@@ -95,8 +102,7 @@ def login(st, brand):
                 st.info("等待瀏覽器識別。請允許網站儲存，首次登入會綁定這個瀏覽器。")
         submitted = st.button("登入", type="primary", width="stretch", disabled=kind == "會員" and not device)
         st.caption("首次登入會綁定此瀏覽器。請勿與他人共用帳號。" if kind == "會員" else "僅限管理員使用。")
-        st.button("免登入瀏覽賽事", key="v4_guest_entry", width="stretch",
-                  on_click=_open_guest, args=(st,))
+        _back_to_home(st)
         st.html(Path(__file__).resolve().with_name("v4") / "contact.html")
         if not submitted:
             st.stop()
@@ -167,7 +173,7 @@ def member_management(st, repo):
     if credentials:
         st.warning("請私下交付給該會員。密碼不提供事後查詢；關閉後只能重新產生。勿貼至公開錯誤單。")
         st.code(f"APP 網址：{MEMBER_APP_URL}\n會員編號：{credentials['login_id']}\n專屬密碼：{credentials['password']}", language=None)
-        st.caption("所有會員使用同一個 APP 網址；開啟後選擇會員，以各自的編號及密碼登入。網址不含密碼或登入憑證。")
+        st.caption("開啟 APP 首頁，點右上角「會員登入」，輸入專屬編號與密碼。訪客和會員共用同一個網址。")
         if credentials.get("expires_at"):
             st.caption("到期時間：" + taipei_time(credentials["expires_at"]))
         if st.button("已交付，關閉密碼顯示"):

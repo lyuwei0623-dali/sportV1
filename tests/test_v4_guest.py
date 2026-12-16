@@ -95,15 +95,12 @@ class GuestTests(unittest.TestCase):
                 "storage.create_store", return_value=(store, "test")), patch(
                 "v4_members.taipei_now", return_value=self.f.after):
             app = AppTest.from_file("../app.py").run()
-            self.assertIn("官方賴@qaz0345", "".join(h.proto.body for h in app.get("html")))
-            self.assertTrue(app.button[0].disabled)
-            device.reset_mock()
-            rescue.reset_mock()
-            app.button(key="v4_guest_entry").click().run()
-            self.assertEqual(app.query_params.get("view"), "guest")
+            self.assertFalse(app.query_params)
             direct = AppTest.from_file("../app.py")
             direct.query_params.update(view="guest", role="admin", member="1")
             direct.run()
+            self.assertNotIn("view", direct.query_params)
+            self.assertIn("role", direct.query_params)
             for view in (app, direct):
                 self.assertFalse(view.exception or view.error or view.text_input or view.radio)
                 component = view.get("bidi_component")[0].proto
@@ -118,6 +115,26 @@ class GuestTests(unittest.TestCase):
             repo.assert_not_called()
             rescue.assert_not_called()
             self.assertEqual({c[0] for c in store.mock_calls}, {"get_member_snapshot"})
+
+    def test_one_url_login_and_cancel_preserve_cooldown(self):
+        store = Mock()
+        store.get_member_snapshot.return_value = (None, "")
+        with patch.dict(os.environ, APP_ADMIN_PASSWORD="test-only"), patch(
+                "storage.create_store", return_value=(store, "test")), patch(
+                "membership_ui.browser_device", return_value=None):
+            app = AppTest.from_file("../app.py").run()
+            app.session_state["login_retry_after"] = 9999999999
+            with patch("v4_members.render_guest_dashboard", return_value=Mock(login=True)):
+                app.run()
+            self.assertFalse(app.exception or app.query_params)
+            self.assertEqual(app.subheader[0].value, "會員登入")
+            self.assertIn("官方賴@qaz0345", "".join(h.proto.body for h in app.get("html")))
+            self.assertTrue(app.button[0].disabled)
+            app.button(key="v4_guest_entry").click().run()
+            self.assertFalse(app.exception or app.query_params or app.text_input)
+            self.assertTrue(json.loads(app.get("bidi_component")[0].proto.json)["guest"])
+            self.assertNotIn("role", app.session_state)
+            self.assertEqual(app.session_state["login_retry_after"], 9999999999)
 
     def test_guest_failure_is_safe_and_back_does_not_reset_lockout(self):
         with patch.dict(os.environ, APP_ADMIN_PASSWORD="test-only"), patch(

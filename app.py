@@ -245,16 +245,21 @@ def _logout(store):
     st.rerun()
 
 
-def _return_to_login():
-    # Do not clear throttling or change membership when leaving the public route.
-    st.query_params.pop("view", None)
+def _public_home():
+    # Navigation state only. The login flow still validates every private session.
+    return (st.session_state.get("role") not in ("admin", "member")
+            and not st.session_state.get("_show_login", False))
+
+
+def _open_login():
+    st.session_state["_show_login"] = True
     st.rerun()
 
 
 @st.fragment(run_every="60s")
 def _guest_page():
     from v4_members import archive_day, render_guest_dashboard
-    if st.query_params.get("view") != "guest":
+    if not _public_home():
         return
     try:
         store, _ = create_store()
@@ -263,12 +268,12 @@ def _guest_page():
         with st.container(key="v4_member_navigation"):
             result = render_guest_dashboard(st, feed)
         if result.login is True:
-            _return_to_login()
+            _open_login()
     except Exception as exc:
         report = record("render", error=exc)
         st.error(f"暫時無法載入公開賽事，請稍後再試。追蹤碼：{report['id']}")
-        if st.button("返回登入", key="guest_back"):
-            _return_to_login()
+        if st.button("會員登入", key="guest_back"):
+            _open_login()
 
 
 @st.fragment(run_every="30s")
@@ -403,6 +408,8 @@ def main() -> None:
     st.set_page_config(page_title=APP_NAME, page_icon="🏆", layout="wide")
     _load_secrets()
     if st.query_params.get("view") == "guest":
+        st.query_params.pop("view", None)  # Normalize previously shared guest links.
+    if _public_home():
         st.html(Path(__file__).with_name("v4") / "workspace.css")
         _guest_page()
         return

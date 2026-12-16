@@ -3,11 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-from streamlit.testing.v1 import AppTest
+from app_test_helpers import login_page
 from storage import LocalSnapshotStore
 from membership import MemberError
-
-APP=str(Path(__file__).resolve().parents[1]/"app.py")
 
 
 class MemberUITests(unittest.TestCase):
@@ -15,7 +13,7 @@ class MemberUITests(unittest.TestCase):
         repo=MagicMock()
         repo.login.side_effect=MemberError("會員編號或密碼不正確")
         with patch.dict(os.environ,{"APP_ADMIN_PASSWORD":"admin-test","APP_MEMBER_PASSWORD":"old-shared"}),patch("membership_ui.browser_device",return_value="a"*64),patch("membership_ui.repository",return_value=repo):
-            at=AppTest.from_file(APP).run()
+            at=login_page()
             at.text_input[0].set_value("VD-000000000001")
             at.text_input[1].set_value("old-shared")
             at.button[0].click().run()
@@ -25,7 +23,7 @@ class MemberUITests(unittest.TestCase):
 
     def test_missing_device_disables_member_login_but_not_admin(self):
         with patch.dict(os.environ,{"APP_ADMIN_PASSWORD":"admin-test"}),patch("membership_ui.browser_device",return_value=None):
-            at=AppTest.from_file(APP).run()
+            at=login_page()
             self.assertTrue(at.button[0].disabled)
             at.radio[0].set_value("管理員").run()
             self.assertFalse(at.button[0].disabled)
@@ -39,7 +37,7 @@ class MemberUITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             store=LocalSnapshotStore(str(Path(root)/"db"))
             with patch.dict(os.environ,{"APP_ADMIN_PASSWORD":"admin-test"}),patch("storage.create_store",return_value=(store,"test")),patch("membership.MemberRepository",return_value=repo),patch("membership_ui.browser_device",return_value="a"*64):
-                at=AppTest.from_file(APP).run()
+                at=login_page()
                 at.radio[0].set_value("管理員").run()
                 at.text_input[0].set_value("admin-test");at.button[0].click().run()
                 at.radio[0].set_value("會員管理").run()
