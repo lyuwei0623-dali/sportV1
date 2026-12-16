@@ -5,7 +5,7 @@ from time import monotonic
 
 from providers import ESPN_SOCCER_LEAGUES, fetch_final_results
 from time_utils import TAIPEI, parse_time
-from v4_pipeline import preview_results
+from v4_pipeline import preview_results, supported_final
 
 
 class ScoreCache:
@@ -19,12 +19,18 @@ class ScoreCache:
         sport, day, league = key
         try:
             values = fetch_final_results(sport, day, public_league=league)
+            values = {event_id: result for event_id, result in values.items()
+                      if supported_final(sport, result)}
             lifetime = 21600 if historical and values else 300
         except Exception:
             # Leave prior confirmed finals visible; never surface provider responses.
             values, lifetime = {}, 180
         with self.lock:
             previous = self.entries.get(key, (0, {}))[1]
+            # Invalid entries are not confirmed finals and must not shadow a later
+            # valid result. Keep the first accepted final; do not silently re-grade.
+            previous = {event_id: result for event_id, result in previous.items()
+                        if supported_final(sport, result)}
             self.entries[key] = (monotonic() + lifetime, {**values, **previous})
             self.busy.discard(key)
             if len(self.entries) > 512:

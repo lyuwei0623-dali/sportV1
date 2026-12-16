@@ -95,6 +95,15 @@ def preview_refresh(snapshot, batches, now, remaining, reserve=0):
     return updated, changed
 
 
+def supported_final(sport, result):
+    """One admission rule for result staging and the shared public score cache."""
+    return (isinstance(result, dict) and result.get("status") == "final"
+            and all(type(result.get(k)) is int and result[k] >= 0
+                    for k in ("home_score", "away_score"))
+            and (sport == "football" or result["home_score"] != result["away_score"])
+            and not result.get("unsupported_rules"))
+
+
 def preview_results(snapshot, results, now):
     """Process verified provider finals only, one version at a time, without a write."""
     if now.tzinfo is None:
@@ -105,10 +114,7 @@ def preview_results(snapshot, results, now):
         event = item["event"]
         result = results.get(event["event_id"])
         if (event["sport"] == current["sport"] and parse_time(event["kickoff"]) < now
-                and result and result.get("status") == "final"
-                and all(type(result.get(k)) is int and result[k] >= 0 for k in ("home_score", "away_score"))
-                and (current["sport"] == "football" or result["home_score"] != result["away_score"])
-                and not result.get("unsupported_rules") and not item.get("settlement")):
+                and supported_final(current["sport"], result) and not item.get("settlement")):
             matching[event["event_id"]] = result
     if not matching:
         return current, 0
