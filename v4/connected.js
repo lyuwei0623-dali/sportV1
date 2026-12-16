@@ -1,4 +1,4 @@
-// Only the selected archive date and a sign-out action travel back to the server.
+// Only the archive date and navigation actions travel back to the server.
 export default function dashboard(component) {
  const root=component.parentElement.querySelector('.vd-connected');
  const signature=JSON.stringify(component.data);
@@ -16,6 +16,7 @@ export default function dashboard(component) {
  const bridge={
    previous,
    archive:d=>component.setStateValue('archive',d),
+   login:()=>component.setTriggerValue('login',true),
    logout:()=>component.setTriggerValue('logout',true),
    top:()=>root.scrollIntoView({block:'start'})
  };

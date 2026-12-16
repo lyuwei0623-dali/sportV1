@@ -58,6 +58,12 @@
 }
 .st-key-v4_login button[kind="primary"] p, .st-key-v4_login button[data-testid="stBaseButton-primary"] p { color: inherit; }
 .st-key-v4_login button:disabled { opacity: .62; }
+.st-key-v4_guest_entry button{background:#22252c;color:#ffda91;border:1px solid #786039;border-radius:.72rem;min-height:2.75rem}
+.st-key-v4_guest_entry button p{color:inherit;font-weight:650}
+.st-key-v4_guest_entry button:hover{background:#373023;border-color:#d7b073}
+.st-key-v4_login .vd-line{display:flex;align-items:center;justify-content:center;gap:8px;color:#e2e9e6;text-decoration:none;font-weight:600;font-size:.92rem;min-height:38px}
+.st-key-v4_login .vd-line:hover{text-decoration:underline}
+.st-key-v4_login .vd-line span{background:#137446;color:white;border-radius:5px;padding:4px 6px;font:bold .72rem Arial}
 
 @media(max-width:800px){
   .st-key-v4_entry [data-testid="stColumn"]:has(.vd-intro){display:none}

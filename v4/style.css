@@ -34,3 +34,32 @@
   }
   .vd-connected .bar nav button{min-width:0;white-space:normal;text-align:center}
 }
+.vd-contact{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;width:min(1420px,94%);margin:auto;border-top:1px solid var(--border);padding:4px 0}
+.vd-line{display:inline-flex;align-items:center;gap:7px;min-height:34px;color:#e1e9e5;text-decoration:none;font-size:.9rem;font-weight:600}
+.vd-line span{background:#137446;color:white;border-radius:5px;padding:4px 6px;font:bold .72rem Arial}
+.vd-line:hover,.vd-line:focus-visible{text-decoration:underline}
+.bar nav button.guest-tab{display:flex}
+.guest-login{padding:9px 16px;font-size:.91rem;font-weight:700;white-space:nowrap;color:#251b09;background:linear-gradient(115deg,#ffe09d,#dba64f);border-radius:9px}
+.guest-login:hover:not(:disabled){color:#251b09}
+.numbers .guest-time{font-size:clamp(1.55rem,3vw,2.4rem);letter-spacing:0}
+.guest-cta{width:100%;border-top:1px solid var(--border);min-height:46px;font-size:.87rem;color:var(--gold);background:#ffffff02}
+.graded{margin-bottom:16px}
+.graded .pick{min-width:0;overflow-wrap:anywhere;align-content:space-between}
+.graded .pick em{font-size:.95rem}
+.history-totals .tally{flex-wrap:wrap;gap:6px;color:#ccd2dd}
+.history-totals .tally b{color:var(--gold)}
+.history-totals .tally+.tally{border-top:1px solid var(--border);margin-top:10px;padding-top:10px}
+.history-totals small{margin-top:10px}
+.vd-connected .grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.vd-connected .grid button{min-width:0}
+.vd-connected .grid small{max-width:100%;overflow-wrap:anywhere;line-height:1.3}
+@media(max-width:480px){
+  .vd-contact small{font-size:.72rem}
+  .vd-line{gap:4px;font-size:.8rem}
+  .vd-line span{font-size:.62rem;padding:4px}
+  .guest-login{padding:8px 10px;font-size:.83rem}
+  .history-totals .tally{font-size:.87rem}
+  .vd-connected .grid small{font-size:.68rem}
+  .vd-connected .title{flex-wrap:wrap;gap:6px}
+}
+@media(max-width:355px){.vd-contact{justify-content:center}.vd-contact small{display:none}}

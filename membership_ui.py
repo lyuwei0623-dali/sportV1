@@ -27,6 +27,10 @@ def clear_member(st):
         st.session_state.pop(key, None)
 
 
+def _open_guest(st):
+    st.query_params["view"] = "guest"
+
+
 def login(st, brand):
     admin = os.environ.get("APP_ADMIN_PASSWORD", "")
     if not admin:
@@ -91,6 +95,9 @@ def login(st, brand):
                 st.info("等待瀏覽器識別。請允許網站儲存，首次登入會綁定這個瀏覽器。")
         submitted = st.button("登入", type="primary", width="stretch", disabled=kind == "會員" and not device)
         st.caption("首次登入會綁定此瀏覽器。請勿與他人共用帳號。" if kind == "會員" else "僅限管理員使用。")
+        st.button("免登入瀏覽賽事", key="v4_guest_entry", width="stretch",
+                  on_click=_open_guest, args=(st,))
+        st.html(Path(__file__).resolve().with_name("v4") / "contact.html")
         if not submitted:
             st.stop()
         if time.time() < st.session_state.get("login_retry_after", 0):

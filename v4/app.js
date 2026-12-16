@@ -1,7 +1,8 @@
 const live=typeof feed!=='undefined';
 const $=s=>document.querySelector(s), anchor=live?feed.anchor:'2026-12-15';
 const connected=typeof bridge!=='undefined',first=connected?'2020-01-01':live?feed.first:games[0].day,last=live?feed.last:games.at(-1).day;
-const starKey=live?'v4-snapshot-stars':'v4-demo-stars';
+const guest=live&&feed.guest===true;
+const starKey=guest?'v4-guest-stars':live?'v4-snapshot-stars':'v4-demo-stars';
 const localTeams=new Map(Object.entries(teams).map(([k,v])=>[v[0],k]));
 function teamKey(name){
  if(!localTeams.has(name)){
@@ -35,21 +36,22 @@ const loaded=d=>!connected||d>=feed.first||d.slice(0,7)===feed.archive?.slice(0,
 const requestMonth=d=>{if(!loaded(d))bridge.archive(d)};
 const hasGame=d=>games.some(g=>g.day===d&&inGroup(g));
 const loading='<section role="status" class="box empty">正在載入當月賽事…</section>';
-const injuryRows=()=>live?games.filter(g=>g.day===day&&g.league==='NBA').flatMap(g=>
+const injuryRows=()=>guest?[]:live?games.filter(g=>g.day===day&&g.league==='NBA').flatMap(g=>
  g.injuries.map(([side,out,uncertain,issued,seen])=>[side==='away'?g.a:g.h,'缺陣 '+out+' 人','待定 '+uncertain,'發布 '+issued+' · 取得 '+seen,g.id])):reports;
 const injuryList=(limit)=>injuryRows().slice(0,limit).map(injury).join('')||'<p class="hint">該日未取得可核對的 NBA 報告，不代表全員健康。</p>';
 const filtered=()=>games.filter(inGroup);
 const endDay=live?anchor:dayAt(anchor,-1),period=n=>filtered().filter(g=>g.final&&g.day>=dayAt(endDay,1-n)&&g.day<=endDay);
+const grade=(g,t)=>guest?g.results[t]?.[2]:g.picks[t][3];
 function summary(rows,t=tab){
- const o=rows.map(g=>g.picks[t][3]).filter(Boolean), w=o.filter(x=>x.endsWith('won')).length, l=o.filter(x=>x.endsWith('lost')).length;
+ const o=rows.map(g=>grade(g,t)).filter(Boolean), w=o.filter(x=>x.endsWith('won')).length, l=o.filter(x=>x.endsWith('lost')).length;
  return {o,w,l,p:o.length-w-l,n:w+l,rate:w+l?100*w/(w+l):null}
 }
 const pct=v=>v==null?'—':v.toFixed(1)+'%';
 const switcher=(a,options,active)=>`<div class="switch">${options.map((n,i)=>btn('data-'+a+'="'+i+'"',n,i===active?'on':'')).join('')}</div>`;
 function sidebar(){
- const all=games.filter(g=>g.day===(page===1?historyDay:day));
+ const all=games.filter(g=>page===1?g.day===historyDay&&g.final:g.day===day);
  const option=(k,i,n,cls='')=>btn('data-group="'+k+'"',icon(i,20)+(k==='歐洲足球'?'歐洲足球':k)+'<span class="count">'+n+'</span>',cls+(k===group?' selected':''));
- const stats=summary(filtered().filter(g=>g.final&&g.picks[tab][3]).slice(-10));
+ const stats=summary(filtered().filter(g=>g.final&&grade(g,tab)).slice(-10));
  return `<aside class="left"><section class="box filters">${section('list','賽事分類')}
  ${option('全部賽事','board',all.length)}${option('我的收藏','star',all.filter(g=>saved.has(g.id)).length)}
  <hr>${option('NBA','ball',all.filter(g=>g.league==='NBA').length,'basket')}${option('MLB','baseball',all.filter(g=>g.league==='MLB').length,'base')}
@@ -77,14 +79,26 @@ const injury=([id,role,status,reason])=>`<div class="inj">${badge(id,35)}<div><s
 function member(){if(live)return `<section class="vip">${crown}<div class="vipname">${icon('crown',20)} ${feed.expires?'VIP 會員':'管理員預覽'}</div><div class="expiry">${feed.expires?'有效至 '+feed.expires:'會員唯讀介面'}</div><div class="vline">台灣時間 ${btn('data-page="4"','會員中心')}</div></section>`;return `<section class="vip">${crown}<div class="vipname">${icon('crown',20)} VIP 會員</div><small>會員編號　DL-0001</small><div class="expiry">剩餘 <b>7</b> 天</div><div class="vline"><span>有效至 2026/12/21</span>${btn('data-page="4"','會員中心')}</div></section>`}
 function rightbar(){
  const st=summary(period(7));
- return `<aside class="right">${member()}<section class="box trend">${section('trend','近 7 日命中率')}${switcher('market',markets,tab)}
+ const intro=guest?`<section class="vip">${crown}<div class="vipname">${icon('user',20)} 訪客瀏覽</div><div class="expiry">賽程與歷史戰績</div><div class="vline">查看賽前預測 ${btn('data-login','會員登入')}</div></section>`:member();
+ return `<aside class="right">${intro}<section class="box trend">${section('trend','近 7 日命中率')}${switcher('market',markets,tab)}
  <div class="bigstat">${pct(st.rate)}<small>${st.w} 勝 ${st.l} 敗 ${st.p} 走</small></div>${graph(7)}<div class="hint">${group} · 有效樣本 ${st.n} 筆</div>${btn('data-page="2"','查看數據統計','more')}</section>
- <section class="box injuries">${section('medical','傷兵情報',live?'<small>'+mm(day)+'</small>':'<small>示範</small>')}${injuryList(3)}${btn('data-page="3"','完整傷兵情報','more')}</section></aside>`
+ ${guest?'':`<section class="box injuries">${section('medical','傷兵情報',live?'<small>'+mm(day)+'</small>':'<small>示範</small>')}${injuryList(3)}${btn('data-page="3"','完整傷兵情報','more')}</section>`}</aside>`
+}
+function guestBody(g,team,a,h){
+ const center=g.final?`<small>最終比分</small><div>${g.final[0]} <span>:</span> ${g.final[1]}</div>`
+  :`<small>台灣時間</small><div class="guest-time">${g.t}</div>`;
+ const arena=`<div class="arena">${team(g.a,a,'客')}<div class="numbers">${center}</div>${team(g.h,h,'主')}</div>`;
+ if(!g.final)return arena+(g.status?'<div class="grade-note">延期或取消，不列入戰績</div>':
+  btn('data-login',icon('user',16)+' 會員登入查看賽前預測','guest-cta'));
+ if(!g.results.some(Boolean))return arena+'<div class="grade-note">僅顯示終場比分，不列入戰績</div>';
+ return arena+'<div class="picks graded">'+g.results.map((r,i)=>`<div class="pick ${r?.[2]||''}"><small>${markets[i]}</small><strong>${r?label(r,g):'—'}</strong><em>${r?result[r[2]]:'不計入'}</em></div>`).join('')+'</div>';
 }
 function card(g){
  const [a,h]=[teams[g.a],teams[g.h]],soc=sport(g)==='歐洲足球', scores=g.final||(soc?g.correct:g.league==='NBA'?g.score?.map(Math.round):g.score),fav=saved.has(g.id);
  const team=(id,t,role)=>`<div class="team">${badge(id)}<h3>${t[0]}</h3><small>${role}隊</small></div>`;
- return `<article class="game" style="--a:${a[1]};--h:${h[1]}"><div class="gamehead">${leagueIcon(g.league)}<b>${g.league}</b><i></i>${icon('clock',16)} ${mm(g.day)}　${g.t}<span class="status ${g.final?'done':g.started||g.status?'pending':''}">${g.final?'已完賽':g.status?'延期／取消':g.started?'待確認賽果':'未開賽'}</span>${btn('data-star="'+g.id+'" aria-pressed="'+fav+'"',icon('star',22,fav),fav?'fav':'',fav?'取消收藏':'收藏賽事')}</div>
+ const head=`<article class="game" style="--a:${a[1]};--h:${h[1]}"><div class="gamehead">${leagueIcon(g.league)}<b>${g.league}</b><i></i>${icon('clock',16)} ${mm(g.day)}　${g.t}<span class="status ${g.final?'done':g.started||g.status?'pending':''}">${g.final?'已完賽':g.status?'延期／取消':g.started?'待確認賽果':'未開賽'}</span>${btn('data-star="'+g.id+'" aria-pressed="'+fav+'"',icon('star',22,fav),fav?'fav':'',fav?'取消收藏':'收藏賽事')}</div>`;
+ if(guest)return head+guestBody(g,team,a,h)+'</article>';
+ return head+`
  <div class="arena">${team(g.a,a,'客')}<div class="numbers"><small>${g.final?'最終比分':'預估比分'}</small><div>${scores?.[0]??'—'} <span>:</span> ${scores?.[1]??'—'}</div><small>${g.final?((soc?g.correct:g.score)?'賽前預估 '+(soc?g.correct:g.score).join(' : '):'無賽前預測'):!scores?(g.late?'開賽後收錄':!g.started?'已收錄，等候模型':'無賽前預測'):soc?'比分機率 '+pct(g.chance):'模型預測'}</small></div>${team(g.h,h,'主')}</div>
  ${g.odds?'<div class="chance">'+(`<div class="legend"><b>${g.odds[0].toFixed(1)}%</b>${soc?'和局 '+g.odds[1].toFixed(1)+'%':'勝率預估'}<b>${g.odds[2].toFixed(1)}%</b></div><div class="linebar">${g.odds.map(x=>'<i style="flex:'+x+'"></i>').join('')}</div>`)+'</div>':''}
  ${g.picks.some(p=>p[2]!=null)?'<div class="picks">'+g.picks.map((p,i)=>p[2]===null?'<div class="pick"><small>'+markets[i]+'</small><strong>—</strong></div>':`<div class="pick ${p[3]||''}"><small>${['勝率最高','讓分過盤率','大小過盤率'][i]}</small><strong>${label(p,g)}</strong><b>${p[2].toFixed(1)}<small>%</small></b>${p[3]?'<em>'+result[p[3]]+'</em>':p[4]==='model_reference'?'<em class="ref">參考線</em>':g.final?'<em>不計績效</em>':''}</div>`).join('')+'</div>':'<div class="grade-note">'+(g.late?'首次收錄時已開賽，僅顯示賽果':g.started?'未保存賽前模型，不計入戰績':'等待賽前資料')+'</div>'}
@@ -115,8 +129,17 @@ function calendar(history=false){
  }).join('')}</div></section>`
 }
 function historyView(){
- const rows=filtered().filter(g=>g.day===historyDay);
- return `<div class="line title"><h1>歷史戰績</h1>${switcher('market',markets,tab)}</div>${groupChoice()}${calendar(true)}<div class="line meta"><b>${mm(historyDay)} · ${rows.length} 場</b><small>月曆統計：${markets[tab]}</small></div>${!loaded(historyDay)?loading:rows.map(card).join('')||empty()}`
+ const monthRows=filtered().filter(g=>g.final&&g.day.startsWith(month));
+ const rows=monthRows.filter(g=>g.day===historyDay);
+ const rollup=(list,prefix)=>{
+  const s=summary(list);
+  return `<div class="line tally"><span>${prefix} · ${markets[tab]}</span><b>${s.w} 勝　${s.l} 敗　${s.p} 走</b></div>`;
+ };
+ const ready=loaded(month+'-01');
+ const heading=`<div class="line title"><h1>歷史戰績</h1>${switcher('market',markets,tab)}</div>${groupChoice()}${calendar(true)}`;
+ if(!ready)return heading+loading;
+ const totals=`<section class="box history-totals">${rollup(monthRows,month.slice(5)+' 月合計')}${rollup(rows,mm(historyDay))}<small>半贏列勝、半輸列敗，走盤另計。只統計已核對且符合計算條件的結果。</small></section>`;
+ return heading+totals+(rows.map(card).join('')||'<section class="box empty">當日尚無符合條件的完賽紀錄</section>');
 }
 function groupChoice(){return `<select aria-label="運動分類" id="scope">${['全部賽事','NBA','MLB','歐洲足球','英超','西甲','德甲','法甲','義甲','歐冠','我的收藏'].map(x=>'<option '+(x===group?'selected':'')+'>'+x+'</option>').join('')}</select>`}
 function statsPage(){
@@ -130,8 +153,9 @@ function statsPage(){
 function infoPage(){if(live)return `<h1>傷兵情報</h1><section class="box info">${section('medical','NBA · '+mm(day))}<p>賽前報告 · 時間為台灣時間。請從賽事分析切換比賽日。</p>${injuryList()}<p>未列出不代表全員健康，傷停未調整預測機率。</p></section>`;return `<h1>傷兵情報</h1><section class="box info">${section('medical','NBA · 12/15 示範')}<p>僅展示出勤狀態的版面，並非球員實際傷情，未用於機率調整。</p>${reports.map(injury).join('')}<p>未列出的球隊沒有示範報告，不代表全員健康。</p></section>`}
 function profile(){return `<h1>會員中心</h1>${member()}${connected&&feed.member?btn('data-logout','登出','logout'):''}<section class="box info">${section('star','我的收藏')}<p>只儲存在本瀏覽器。點選賽事可回到該場比賽。</p>${games.filter(g=>saved.has(g.id)).map(g=>btn('data-jump="'+g.id+'"',mm(g.day)+'　'+short(g.a)+' vs '+short(g.h),'jump')).join('')||'尚未收藏賽事'}</section><section class="box info">${section('alert','關於此版本')}<p>${live?'會員專區 · 快照以人工發布版優先。已結算的模型戰績不代表未來表現。':'V4.0 私人預覽，所有賽程、傷病與會員資料均為示範，未連接正式帳號。'}日期按台灣實際開賽日顯示，對應前一日建立的快照。</p></section>`}
 function render(){
- $('#nav').innerHTML=names.map((n,i)=>btn('data-page="'+i+'"',icon(navIcons[i],19)+'<span>'+n+'</span>',page===i?'current':'')).join('');
+ $('#nav').innerHTML=(guest?names.slice(0,3):names).map((n,i)=>btn('data-page="'+i+'"',icon(navIcons[i],19)+'<span>'+n+'</span>',(page===i?'current ':'')+(guest?'guest-tab':''))).join('');
  $('#user').innerHTML=(live?'<span class="demo">V4.0</span>':'<a class="demo" style="color:#ffda85;font-size:.88rem;text-decoration:none" href="check.html">排程驗收</a>')+btn('data-notice',icon('bell',21),'bell','查看公告')+btn('data-page="4"','<b>V</b>'+icon('down',16),'avatar','會員中心');
+ if(guest)$('#user').innerHTML='<span class="demo">訪客</span>'+btn('data-login','會員登入','guest-login');
  $('#app').innerHTML=sidebar()+'<main>'+[listing,historyView,statsPage,infoPage,profile][page]()+'</main>'+(page===4?'<aside class="right"></aside>':rightbar());
  if(page===2)document.querySelector('.right .trend')?.remove();
  if(!live)document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="hint" style="margin-bottom:12px;color:#efc77c">V4.0 示範資料 · 非即時賽事或真實績效</div>');
@@ -144,11 +168,13 @@ function tip(t){$('#toast').textContent=t;$('#toast').classList.add('show');clea
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  let top=false,target='';
+ if('login'in d&&guest&&connected)return bridge.login();
+ if(guest&&'page'in d&&!['0','1','2'].includes(d.page))return;
  if('logout'in d&&connected&&feed.member)return bridge.logout();
  if('close'in d){modal.close();return}
  if('notice'in d)return show(live?'<h2>會員公告</h2><p>每日台灣時間中午 12:00 排程更新隔日賽事，部分賽程可能提前收錄。日期列以實際比賽日為準，請以快照時間為準。模型未完成樣本外驗證，所有訊號維持 PASS。</p>':'<h2>會員公告</h2><p>本次開放 V4.0 版面預覽，示範日為 2026/12/15，跨季賽事僅供操作測試。</p><p>日期列顯示比賽日。正式版預計每天台灣中午 12:00 開始更新隔日賽事，實際以快照建立時間為準。</p>');
  if('calendar'in d){month=day.slice(0,7);requestMonth(month+'-01');return show(calendar())}
- if('month'in d){let m=dayAt(month+'-01',+d.month===1?32:-1).slice(0,7);if(m<first.slice(0,7)||m>last.slice(0,7))return;month=m;if(modal.open){show(calendar());requestMonth(m+'-01');return}requestMonth(m+'-01');}
+ if('month'in d){let m=dayAt(month+'-01',+d.month===1?32:-1).slice(0,7);if(m<first.slice(0,7)||m>(page===1?endDay:last).slice(0,7))return;month=m;if(modal.open){show(calendar());requestMonth(m+'-01');return}historyDay=m===endDay.slice(0,7)?endDay:m+'-01';requestMonth(m+'-01');}
  if('page'in d){page=+d.page;month=historyDay.slice(0,7);top=true}
  if('shift'in d){const next=dayAt(day,+d.shift);if(next<first||next>last)return tip('已到可查詢日期範圍邊界');day=next}
  if('day'in d){day=d.day;modal.close()}
@@ -160,7 +186,7 @@ document.addEventListener('click',e=>{
  if('range'in d)days=+d.range===0?7:30;
  if('star'in d){const id=d.star;if(saved.has(id))saved.delete(id);else saved.add(id);try{localStorage.setItem(starKey,JSON.stringify([...saved]));tip(saved.has(id)?'已加入收藏':'已移除收藏')}catch{tip('收藏僅保留至關閉此頁')}}
  if('jump'in d){page=0;group='全部賽事';day=games.find(g=>g.id===d.jump).day;target=d.jump}
- if(!('month'in d)&&(page===0||page===1))requestMonth(page===0?day:historyDay);
+ if(!('month'in d)&&(page===0||page===1))requestMonth(page===0?day:month+'-01');
  const opened=[...document.querySelectorAll('article details[open]')].map(x=>x.closest('article').id);
  render();for(const id of opened){const det=document.getElementById(id)?.querySelector('details');if(det)det.open=true}
  if(top)connected?bridge.top():window.scrollTo(0,0);if(target)document.getElementById(target)?.scrollIntoView({block:'center'})

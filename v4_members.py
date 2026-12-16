@@ -1,4 +1,4 @@
-"""Member-only, read-only snapshot adapter. No credentials or provider I/O in the browser."""
+"""Read-only V4 snapshot views. Project guest data on the server before rendering."""
 import hashlib
 import json
 import math
@@ -199,14 +199,39 @@ def archive_day(value, today):
     return selected if date(2020, 1, 1) <= selected <= today else None
 
 
+def guest_data(feed):
+    """Allowlist only public schedule fields and eligible, already graded results."""
+    public = {key: feed[key] for key in ("anchor", "first", "archive", "last", "initial")}
+    games = []
+    for game in feed["games"]:
+        row = {key: game[key] for key in (
+            "id", "day", "t", "league", "away", "home", "started", "status", "final")}
+        results = [None] * len(KINDS)
+        if game["final"] and game["verified"] and not game["status"]:
+            for i, (side, line, _, outcome, state) in enumerate(game["picks"]):
+                if outcome in OUTCOMES and state in ("model", "market_line"):
+                    results[i] = [side, line, outcome]
+        row["results"] = results
+        games.append(row)
+    return dict(public, guest=True, games=games)
+
+
 def dashboard_assets():
     def asset(name):
         return (ROOT / name).read_text(encoding="utf-8")
     shell = asset("index.html").split("<body>", 1)[1].split("<script", 1)[0]
     shell = shell.replace("示範資料，非即時賽事或真實績效", "台灣時間 · 賽前預測與完賽核對")
+    shell = shell.replace("</header>", '<div class="vd-contact"><small>台灣時間 · 每日 12:00 排程更新</small>'
+                          + asset("contact.html") + '</div></header>')
     css = asset("style.css").replace("html{", ".vd-connected{").replace("body{", ".vd-connected{")
     js = asset("connected.js").replace("/* ART */", asset("art.js")).replace("/* APP */", asset("app.js"))
     return dict(html='<div class="vd-connected">' + shell + '</div>', css=css, js=js)
+
+
+def render_guest_dashboard(st, feed):
+    dashboard = st.components.v2.component("dali.guest", **dashboard_assets())
+    return dashboard(key="vd_guest", data=guest_data(feed),
+                     on_archive_change=lambda: None, on_login_change=lambda: None)
 
 
 def render_dashboard(st, feed, key, expires_at):

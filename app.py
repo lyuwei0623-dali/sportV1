@@ -1,7 +1,7 @@
 """維大力體育APP Restart.
 
-Admin actions build and save snapshots.  Member pages only read those saved
-snapshots and never call a provider or run a model.
+Admin actions build and save snapshots. Read-only dashboards can check public
+finals; the guest component receives only the public subset of the feed.
 """
 from __future__ import annotations
 
@@ -245,6 +245,32 @@ def _logout(store):
     st.rerun()
 
 
+def _return_to_login():
+    # Do not clear throttling or change membership when leaving the public route.
+    st.query_params.pop("view", None)
+    st.rerun()
+
+
+@st.fragment(run_every="60s")
+def _guest_page():
+    from v4_members import archive_day, render_guest_dashboard
+    if st.query_params.get("view") != "guest":
+        return
+    try:
+        store, _ = create_store()
+        archive = archive_day(st.session_state.get("vd_guest", {}).get("archive"), _taiwan_day())
+        feed = _v4_feed(store, archive)
+        with st.container(key="v4_member_navigation"):
+            result = render_guest_dashboard(st, feed)
+        if result.login is True:
+            _return_to_login()
+    except Exception as exc:
+        report = record("render", error=exc)
+        st.error(f"暫時無法載入公開賽事，請稍後再試。追蹤碼：{report['id']}")
+        if st.button("返回登入", key="guest_back"):
+            _return_to_login()
+
+
 @st.fragment(run_every="30s")
 def _preview_page(store):
     if st.session_state.get("role") == "admin":
@@ -376,6 +402,10 @@ def _guarded_member_page(store):
 def main() -> None:
     st.set_page_config(page_title=APP_NAME, page_icon="🏆", layout="wide")
     _load_secrets()
+    if st.query_params.get("view") == "guest":
+        st.html(Path(__file__).with_name("v4") / "workspace.css")
+        _guest_page()
+        return
     from snapshot_rescue import ensure_started
     ensure_started()
     role = _login()
