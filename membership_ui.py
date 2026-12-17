@@ -11,6 +11,9 @@ from membership import MemberError, MemberRepository
 from storage import create_store, StorageError
 
 MEMBER_APP_URL = "https://vidali-sports.streamlit.app/"
+if os.environ.get("VIDALI_ISOLATED_PREVIEW") == "1":
+    host = os.environ.get("VERCEL_URL", "")
+    MEMBER_APP_URL = "https://" + host + "/" if host else "隔離測試站（請使用目前網址）"
 
 
 def taipei_time(value):

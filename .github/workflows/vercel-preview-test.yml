@@ -1,0 +1,26 @@
+name: Vercel preview - isolated public snapshot check
+on:
+  pull_request:
+    paths:
+      - 'vercel_entry.py'
+      - 'vercel_guest.py'
+      - 'preview_probe.py'
+      - '.github/workflows/vercel-preview-test.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.head_ref == 'feature/vercel-preview' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Public report reader
+        run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Verify public schedules, isolated save, readback and idempotency
+        run: python preview_probe.py

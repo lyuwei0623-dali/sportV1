@@ -406,7 +406,11 @@ def _guarded_member_page(store):
 
 def main() -> None:
     st.set_page_config(page_title=APP_NAME, page_icon="🏆", layout="wide")
-    _load_secrets()
+    # The Vercel test project accepts isolated credentials only, never local secrets.
+    if os.environ.get("VIDALI_ISOLATED_PREVIEW") == "1":
+        st.caption("維大力體育｜隔離驗收環境・請使用測試帳號")
+    else:
+        _load_secrets()
     if st.query_params.get("view") == "guest":
         st.query_params.pop("view", None)  # Normalize previously shared guest links.
     if _public_home():
