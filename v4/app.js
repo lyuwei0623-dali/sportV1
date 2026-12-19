@@ -2,6 +2,8 @@ const live=typeof feed!=='undefined';
 const $=s=>document.querySelector(s), anchor=live?feed.anchor:'2026-12-15';
 const connected=typeof bridge!=='undefined',first=connected?'2020-01-01':live?feed.first:games[0].day,last=live?feed.last:games.at(-1).day;
 const guest=live&&feed.guest===true;
+// Keep one real link across tab changes and Streamlit refreshes. Guests keep the header link.
+const officialLine=!guest && $('.vd-line');
 const starKey=guest?'v4-guest-stars':live?'v4-snapshot-stars':'v4-demo-stars';
 const localTeams=new Map(Object.entries(teams).map(([k,v])=>[v[0],k]));
 function teamKey(name){
@@ -60,7 +62,9 @@ function sidebar(){
  <section class="box recent">${section('cup','近期戰績')}<div class="hint">近 10 筆已結算 · ${markets[tab]}</div>
  <div class="scoreline"><b>${stats.w}</b> 勝 <b>${stats.l}</b> 敗 <b>${stats.p}</b> 走</div>
  <div class="dots">${stats.o.map(k=>'<b title="'+result[k]+'" class="'+k+'">'+({won:'勝',lost:'敗',push:'走',half_won:'半贏',half_lost:'半輸'})[k]+'</b>').join('')||'尚無紀錄'}</div>
- ${btn('data-page="1"','查看歷史戰績','more')}</section></aside>`
+ ${btn('data-page="1"','查看歷史戰績','more')}</section>
+ ${!officialLine?.dataset?.handle?'':`<section class="box member-line">${section('chat','官方 LINE')}
+ <div class="line-id"></div></section>`}</aside>`
 }
 function graph(n,t=tab){
  const vals=Array.from({length:n},(_,i)=>{let d=dayAt(endDay,i-n+1);return [mm(d),summary(filtered().filter(g=>g.day===d),t).rate]});
@@ -157,6 +161,13 @@ function render(){
  $('#user').innerHTML=(live?'<span class="demo">V4.0</span>':'<a class="demo" style="color:#ffda85;font-size:.88rem;text-decoration:none" href="check.html">排程驗收</a>')+btn('data-notice',icon('bell',21),'bell','查看公告')+btn('data-page="4"','<b>V</b>'+icon('down',16),'avatar','會員中心');
  if(guest)$('#user').innerHTML='<span class="demo">訪客</span>'+btn('data-login','會員登入','guest-login');
  $('#app').innerHTML=sidebar()+'<main>'+[listing,historyView,statsPage,infoPage,profile][page]()+'</main>'+(page===4?'<aside class="right"></aside>':rightbar());
+ if(officialLine?.dataset?.handle){
+  const handle=officialLine.dataset.handle;
+  $('.line-id').textContent=handle;
+  officialLine.textContent='加入 LINE 好友';
+  officialLine.setAttribute('aria-label','加入官方 LINE 好友 '+handle+'（另開視窗）');
+  $('.member-line').append(officialLine);
+ }
  if(page===2)document.querySelector('.right .trend')?.remove();
  if(!live)document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="hint" style="margin-bottom:12px;color:#efc77c">V4.0 示範資料 · 非即時賽事或真實績效</div>');
  document.querySelectorAll('article.game').forEach(el=>el.id=el.querySelector('[data-star]').dataset.star);
