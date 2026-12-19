@@ -64,7 +64,15 @@ function sidebar(){
  <div class="dots">${stats.o.map(k=>'<b title="'+result[k]+'" class="'+k+'">'+({won:'勝',lost:'敗',push:'走',half_won:'半贏',half_lost:'半輸'})[k]+'</b>').join('')||'尚無紀錄'}</div>
  ${btn('data-page="1"','查看歷史戰績','more')}</section>
  ${!officialLine?.dataset?.handle?'':`<section class="box member-line">${section('chat','官方 LINE')}
- <div class="line-id"></div></section>`}</aside>`
+ <div class="line-id"></div>
+ <div class="line-services">
+  <h3>會員服務</h3>
+  <ul>
+   <li>${icon('crown',22)}會員開通</li>
+   <li>${icon('calendar',22)}會籍續期</li>
+   <li>${icon('user',22)}登入協助</li>
+  </ul>
+ </div></section>`}</aside>`
 }
 function graph(n,t=tab){
  const vals=Array.from({length:n},(_,i)=>{let d=dayAt(endDay,i-n+1);return [mm(d),summary(filtered().filter(g=>g.day===d),t).rate]});

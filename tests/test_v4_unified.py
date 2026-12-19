@@ -154,6 +154,14 @@ click({page:'4'});click({logout:''});assert.equal(action,'logout');
              shadow.querySelector(".line-id").textContent!=="@qaz0345" ||
              host.scrollWidth>innerWidth+1)throw Error("official LINE");
           const card=link.closest(".member-line").getBoundingClientRect();
+          const services=shadow.querySelector(".line-services");
+          const account=shadow.querySelector(".line-id");
+          if(services.querySelectorAll("li").length!==3 ||
+             parseFloat(getComputedStyle(account).fontSize)<26 ||
+             parseFloat(getComputedStyle(link).fontSize)<16 ||
+             [account,services,link].some(el=>el.scrollWidth>el.clientWidth+1) ||
+             services.getBoundingClientRect().bottom>link.getBoundingClientRect().top+1)
+            throw Error("LINE service typography");
           const scores=recent.getBoundingClientRect();
           if((innerWidth>1000 || innerWidth<=760) &&
              (card.top<scores.bottom || Math.abs(card.width-scores.width)>1))throw Error("layout");
@@ -174,7 +182,7 @@ click({page:'4'});click({logout:''});assert.equal(action,'logout');
         page = page.replace("STYLE_AND_MARKUP",json.dumps("<style>"+assets["css"]+"</style>"+assets["html"]))
         page = page.replace("DATA",json.dumps(feed)).replace("DASHBOARD",assets["js"])
         # Run the same template with real mobile and desktop CSS media queries.
-        for width in (1440,1024,820,390,360):
+        for width in (1440,1024,820,768,390,360):
             outer = f'<!doctype html><body><iframe width="{width}" height="850" srcdoc="{escape(page)}"></iframe>'
             with tempfile.TemporaryDirectory() as folder:
                 run = subprocess.run(["google-chrome","--headless","--disable-gpu","--disable-background-networking",
