@@ -1,4 +1,5 @@
 const icons={
+  chat:'M21 11c0 4.7-4.6 8.2-10.2 8.2L6 22l.8-3.8C4.4 17 3 14.3 3 11a9 8 0 0 1 18 0ZM8 11h.2m3.7 0h.2m3.7 0h.2',
   board:'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z',
   chart:'M3 19h18M5 15v-4M12 15V5M19 15V8',
   pulse:'M2 12h5l3-9 4 18 3-9h5',
