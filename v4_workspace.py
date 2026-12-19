@@ -1,10 +1,20 @@
 """V4 native workspace chrome. Role verification stays in app.py."""
+from base64 import b64encode
 from html import escape
 from pathlib import Path
 
 
+def masthead_css():
+    """Bundle the same local illustration for native Streamlit and the shadow DOM."""
+    root = Path(__file__).with_name("v4")
+    css = (root / "masthead.css").read_text(encoding="utf-8")
+    art = b64encode((root / "night-arena.webp").read_bytes()).decode("ascii")
+    return css.replace("night-arena.webp", "data:image/webp;base64," + art)
+
+
 def brand_bar(st, badge):
-    st.html(Path(__file__).with_name("v4") / "brand.css")
+    brand = (Path(__file__).with_name("v4") / "brand.css").read_text(encoding="utf-8")
+    st.html(f"<style>{brand}\n{masthead_css()}</style>")
     st.html(f"""<div class="vd-brandbar">
       <div class="vd-brand"><span class="vd-sigil" aria-hidden="true"></span>
       <div>維大力體育<small>DALI SPORTS</small></div></div>

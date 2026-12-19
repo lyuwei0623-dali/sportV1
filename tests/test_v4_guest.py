@@ -1,5 +1,4 @@
 """Public-view contract with synthetic snapshots only."""
-import base64
 import json
 import os
 import shutil
@@ -9,6 +8,7 @@ import unittest
 from copy import deepcopy
 from datetime import date
 from html import escape
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from streamlit.testing.v1 import AppTest
@@ -190,6 +190,8 @@ click({login:''});assert.equal(action,'login');
         let login=false;
         dashboard({parentElement:root,data,setTriggerValue:k=>login=k==='login'});
         const el=s=>root.querySelector(s);
+        if(!getComputedStyle(el('header .bar'),'::before').backgroundImage.includes('data:image/webp;base64,'))
+          throw Error('guest masthead');
         if(host.scrollWidth>innerWidth+1||!el('.vd-line')||!el('.guest-cta')||el('.chance'))throw Error('guest');
         if(!el('nav [data-page="2"]').offsetWidth)throw Error('stats hidden');
         el('nav [data-page="1"]').click();
@@ -203,9 +205,12 @@ click({login:''});assert.equal(action,'login');
         for width in (1440, 390, 360):
             outer = f'<!doctype html><body><iframe width="{width}" height="850" srcdoc="{escape(page)}"></iframe>'
             with tempfile.TemporaryDirectory() as folder:
+                # Embedded artwork makes a data: URL too large for a single Linux argv entry.
+                fixture = Path(folder) / "dashboard.html"
+                fixture.write_text(outer, encoding="utf-8")
                 run = subprocess.run(["google-chrome", "--headless", "--disable-gpu",
                                       "--disable-background-networking", "--user-data-dir="+folder,
                                       f"--window-size={width},900", "--dump-dom",
-                                      "data:text/html;charset=utf-8;base64,"+base64.b64encode(outer.encode()).decode()],
+                                      fixture.as_uri()],
                                      text=True, capture_output=True, timeout=25)
                 self.assertIn('<body data-tested="yes">', run.stdout[:500], f"guest layout failed at {width}")

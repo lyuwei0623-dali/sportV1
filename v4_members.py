@@ -12,6 +12,7 @@ from settlement_math import OUTCOMES
 from storage import StorageError, SupabaseSnapshotStore
 from time_utils import TAIPEI, filter_snapshot_window, parse_time, pregame
 from ui import display_team
+from v4_workspace import masthead_css
 
 ROOT = Path(__file__).parent / "v4"
 LEAGUES = {"nba": {"NBA"}, "mlb": {"MLB"}, "football": set(FOOTBALL_LEAGUES)}
@@ -225,7 +226,7 @@ def dashboard_assets():
                           + asset("contact.html") + '</div></header>')
     css = asset("style.css").replace("html{", ".vd-connected{").replace("body{", ".vd-connected{")
     js = asset("connected.js").replace("/* ART */", asset("art.js")).replace("/* APP */", asset("app.js"))
-    return dict(html='<div class="vd-connected">' + shell + '</div>', css=css, js=js)
+    return dict(html='<div class="vd-connected">' + shell + '</div>', css=css + masthead_css(), js=js)
 
 
 def render_guest_dashboard(st, feed):
@@ -248,7 +249,8 @@ def member_html(feed, expires_at=None):
     page = asset("index.html").replace("會員預覽", "會員專區").replace(
         "示範資料，非即時賽事或真實績效", "會員唯讀快照 · 各場以保存時間為準")
     page = page.replace("<body>", '<body class="vd-connected">').replace("</header>", asset("contact.html") + "</header>")
-    page = page.replace('<link rel="stylesheet" href="style.css">', "<style>" + asset("style.css") + "</style>")
+    page = page.replace('<link rel="stylesheet" href="style.css">',
+                        "<style>" + asset("style.css") + masthead_css() + "</style>")
     for filename in ("art.js", "app.js"):
         page = page.replace(f'<script src="{filename}"></script>', "<script>" + asset(filename) + "</script>")
     return page.replace('<script src="demo.js"></script>', "<script>const feed=" + data + ";const games=feed.games;</script>")

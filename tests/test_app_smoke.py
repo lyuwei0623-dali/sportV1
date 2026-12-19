@@ -18,6 +18,7 @@ class AppSmoke(unittest.TestCase):
             self.assertIn("掌握每一場",content)
             self.assertIn("開賽前的變化",content)
             self.assertIn("vd-brandbar",content)
+            self.assertIn("data:image/webp;base64,",content)
             self.assertNotIn("一鍵填入",content)
             self.assertEqual(len(at.text_input),2)
             self.assertEqual(at.text_input[1].proto.type,1)
@@ -36,6 +37,7 @@ class AppSmoke(unittest.TestCase):
                 self.assertEqual(at.session_state["role"],"admin")
                 self.assertTrue(any(x.value == "快照工作台" for x in at.header))
                 self.assertTrue(any("維大力體育管理中心" in x.proto.body for x in at.get("html")))
+                self.assertTrue(any("data:image/webp;base64," in x.proto.body for x in at.get("html")))
                 os.environ["APP_ADMIN_PASSWORD"]="rotated-test-admin"
                 at.run()
                 self.assertEqual(at.radio[0].label,"登入身分")
