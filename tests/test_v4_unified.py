@@ -1,5 +1,5 @@
-import base64
 from html import escape
+from pathlib import Path
 import json
 import shutil
 import subprocess
@@ -146,6 +146,9 @@ click({page:'4'});click({logout:''});assert.equal(action,'logout');
         let logout=false;
         const draw=()=>dashboard({parentElement:shadow,data,setTriggerValue:k=>logout=k==="logout"});
         function checkContact(){
+          const art=getComputedStyle(shadow.querySelector("header .bar"),"::before");
+          if(!art.backgroundImage.includes("data:image/webp;base64,") ||
+             art.pointerEvents!=="none" || parseFloat(art.height)<48)throw Error("masthead");
           const link=shadow.querySelector(".left .recent + .member-line .vd-line");
           const recent=shadow.querySelector(".recent");
           if(!link || shadow.querySelectorAll(".vd-line").length!==1 ||
@@ -185,9 +188,12 @@ click({page:'4'});click({logout:''});assert.equal(action,'logout');
         for width in (1440,1024,820,768,390,360):
             outer = f'<!doctype html><body><iframe width="{width}" height="850" srcdoc="{escape(page)}"></iframe>'
             with tempfile.TemporaryDirectory() as folder:
+                # Embedded artwork makes a data: URL too large for a single Linux argv entry.
+                fixture = Path(folder) / "dashboard.html"
+                fixture.write_text(outer, encoding="utf-8")
                 run = subprocess.run(["google-chrome","--headless","--disable-gpu","--disable-background-networking",
                                       "--user-data-dir="+folder, f"--window-size={width},900","--dump-dom",
-                                      "data:text/html;charset=utf-8;base64,"+base64.b64encode(outer.encode()).decode()],
+                                      fixture.as_uri()],
                                      text=True,capture_output=True,timeout=25)
                 self.assertIn('<body data-tested="yes">',run.stdout[:500],f"Chrome dashboard failed at {width}")
 
