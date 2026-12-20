@@ -9,7 +9,12 @@
 .st-key-v4_login{background:linear-gradient(145deg,#1b1f28,#14171e);border:1px solid #343942;border-radius:20px;box-shadow:0 15px 46px #0003;color:#f7f8fc;color-scheme:dark;padding:clamp(20px,3vw,34px)}
 .st-key-v4_login [role="radiogroup"]{background:#101218;display:flex;flex-wrap:nowrap;gap:4px;border-radius:12px;padding:4px;width:100%}
 .st-key-v4_login [role="radiogroup"] label{display:flex;flex:1;justify-content:center;align-items:center;min-height:45px;margin:0;border:1px solid transparent;border-radius:9px;cursor:pointer}
-.st-key-v4_login [role="radiogroup"] label>:first-child:not(:has(p)){position:absolute;opacity:0;width:1px;height:1px}
+/* Native radio: keep the focusable input, stretch its option wrapper too. */
+.st-key-v4_login [role="radiogroup"] > div:has(>label){flex:1 1 0;min-width:0}
+.st-key-v4_login [role="radiogroup"] label[data-testid="stRadioOption"]{width:100%;display:flex;justify-content:center;align-items:center}
+.st-key-v4_login [role="radiogroup"] label > div:not([data-testid="stMarkdownContainer"]):not(:has(p)){display:none}
+.st-key-v4_login [role="radiogroup"] label > [data-testid="stMarkdownContainer"]{padding:0;margin:0;text-align:center}
+.st-key-v4_login [role="radiogroup"] label:focus-within{outline:2px solid #f6cd80}
 .st-key-v4_login [role="radiogroup"] label:has(input:checked){background:#382e21;border-color:#8a6937}
 .st-key-v4_login [role="radiogroup"] label:has(input:checked) p{color:#ffda8f;font-weight:700}
 .st-key-v4_login h3{font-size:1.48rem;padding:0;color:white}
