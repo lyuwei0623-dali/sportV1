@@ -7,6 +7,7 @@ import json
 import os
 
 from providers import NoEventsError, ProviderError
+from snapshot_coverage import coverage
 from service import build_mlb_snapshot, build_nba_snapshot, build_football_snapshot, save_snapshot
 from storage import create_store, SupabaseSnapshotStore, StorageError, STORAGE_CODES
 from time_utils import TAIPEI, parse_time
@@ -26,7 +27,8 @@ def run_one(store, sport, day, *, builder=None):
     # Never invoke publish_automatic: that operation replaces the manual release.
     existing, _ = store.get_member_snapshot(sport, day.isoformat())
     if existing is not None:
-        return {"status": "existing_preserved", "events": len(existing.get("events", []))}
+        return {"status": "existing_preserved", "events": len(existing.get("events", [])),
+                "coverage": coverage(sport, day, existing.get("events", []))}
     try:
         snapshot = (builder or BUILDERS[sport])(day)
     except NoEventsError:
@@ -44,6 +46,7 @@ def run_one(store, sport, day, *, builder=None):
                and parse_time(item.event.kickoff) <= generated for item in snapshot.events)
     noon = datetime.combine(day, datetime.min.time(), tzinfo=TAIPEI) + timedelta(hours=12)
     return {"status": "saved", "events": len(snapshot.events), "late_unmodeled": late,
+            "coverage": coverage(sport, day, snapshot.as_dict()["events"], generated=snapshot.generated_at),
             "minutes_from_noon": int((generated - noon).total_seconds() // 60),
             "models": sum(item.projection is not None for item in snapshot.events),
             "generated_at": snapshot.generated_at}
@@ -85,11 +88,22 @@ def main(argv=None):
             if prior and prior.get("public_scout"):
                 staged = True
                 args.phase = "recover"
-        report.update(run_early(store, args.sport, args.phase) if staged else run_one(store, args.sport, day))
+        try:
+            report.update(run_early(store, args.sport, args.phase) if staged else run_one(store, args.sport, day))
+        except ProviderError:
+            # A different date's public schedule may still be available.
+            report.update(status="failed", code="PROVIDER_UNAVAILABLE")
         if football_clock:
-            extra = run_early(store, "football", "scout")
-            report["football_ahead"] = {key: extra[key] for key in
-                                        ("date_key", "status", "events", "models") if key in extra}
+            try:
+                extra = run_early(store, "football", "scout")
+                report["football_ahead"] = {key: extra[key] for key in
+                                            ("date_key", "status", "events", "models") if key in extra}
+            except StorageError as exc:
+                report["football_ahead"] = dict(status="failed", code=exc.code if exc.code in STORAGE_CODES else "STORAGE_UNKNOWN")
+            except ProviderError:
+                report["football_ahead"] = dict(status="failed", code="PROVIDER_UNAVAILABLE")
+            except Exception:
+                report["football_ahead"] = dict(status="failed", code="UNEXPECTED_ERROR")
     except StorageError as exc:
         report.update(status="failed", code=exc.code if exc.code in STORAGE_CODES else "STORAGE_UNKNOWN")
     except ProviderError:
@@ -98,7 +112,7 @@ def main(argv=None):
         # Never print exception text, tracebacks, secrets or original payloads.
         report.update(status="failed", code="UNEXPECTED_ERROR")
     print(json.dumps(report, ensure_ascii=False))
-    return 1 if report["status"] == "failed" else 0
+    return int(report["status"] == "failed" or report.get("football_ahead", {}).get("status") == "failed")
 
 
 if __name__ == "__main__":

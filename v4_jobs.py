@@ -7,10 +7,11 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from providers import FOOTBALL_LEAGUES, HTTP_TIMEOUT, ODDS_URL
+from providers import (ESPN_SOCCER_LEAGUES, FOOTBALL_LEAGUES, HTTP_TIMEOUT, ODDS_URL,
+                       ProviderError, fetch_final_results)
 from service import fetch_session_results
 from storage import StorageError, SupabaseSnapshotStore, create_store
-from time_utils import TAIPEI, SESSION_POLICY, parse_time
+from time_utils import TAIPEI, SESSION_POLICY, parse_time, session_day_matches
 from v4_pipeline import plan_refresh, preview_refresh, preview_results, quota_summary
 
 
@@ -85,6 +86,37 @@ def _commit(store, row, changes):
         raise StorageError("版本已變更，未重試", code="STORAGE_CONFLICT")
 
 
+def _football_finals(pending, key):
+    """Keep ESPN leagues and API-Football independent. Only use exact stored IDs."""
+    batches = {}
+    unknown = 0
+    for event in pending:
+        if event.get("sport") != "football" or not session_day_matches(event["kickoff"], key):
+            continue
+        ident, league = event["event_id"], event.get("league")
+        code = ESPN_SOCCER_LEAGUES.get(league)
+        if code and ident.startswith(f"football:espn:{code}:"):
+            batches.setdefault(league, set()).add(ident)
+        elif ident.startswith("football:") and ident.removeprefix("football:").isdigit():
+            batches.setdefault(None, set()).add(ident)
+        else:
+            unknown += 1
+    results = {}
+    failures = int(unknown > 0)
+    for league, ids in batches.items():
+        try:
+            day = key + timedelta(days=1)
+            if league is None:
+                batch = fetch_final_results("football", day, api_only=True)
+            else:
+                batch = fetch_final_results("football", day, public_league=league)
+        except (ProviderError, TypeError, ValueError, AttributeError, KeyError):
+            failures += 1
+            continue
+        results.update({ident: batch[ident] for ident in ids if ident in batch})
+    return results, failures
+
+
 def maintain(store, sport, key, budget, *, write=False, clock=utc):
     row = store._row(sport, key.isoformat())
     if not row:
@@ -101,9 +133,14 @@ def maintain(store, sport, key, budget, *, write=False, clock=utc):
         versions[name] = snap
     now = clock()
     changes, report = {}, {"state": "unchanged"}
-    pending = any(not item.get("settlement") and parse_time(item["event"]["kickoff"]) < now
-                  for snap in versions.values() for item in snap["events"])
-    results = fetch_session_results(sport, key) if pending else {}
+    pending = [item["event"] for snap in versions.values() for item in snap["events"]
+               if not item.get("settlement") and parse_time(item["event"]["kickoff"]) < now]
+    if sport == "football":
+        results, failures = _football_finals(pending, key)
+        if failures:
+            report["failed_sources"] = failures
+    else:
+        results = fetch_session_results(sport, key) if pending else {}
     refresh_ids = set()
     for name, snap in versions.items():
         refreshed = added = 0
@@ -163,6 +200,8 @@ def main():
         for sport in ("nba", "football", "mlb"):
             try:
                 report = maintain(store, sport, key, budget if args.odds_cap else None, write=args.commit)
+                if report.get("failed_sources"):
+                    failed = True
             except Exception:
                 report, failed = {"state": "failed"}, True
             print(json.dumps(dict(report, sport=sport, query_day=key.isoformat())))

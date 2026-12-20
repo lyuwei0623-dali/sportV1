@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 import re
 import subprocess
 from http.client import HTTPException
+from time import sleep
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -99,8 +101,18 @@ def parse_report(body, stamp):
 
 
 def _read(url, limit):
-    with urlopen(Request(url, headers={"User-Agent": "VidaliSports/1.0"}), timeout=5) as stream:
-        data = stream.read(limit + 1)
+    for attempt in range(2):
+        try:
+            with urlopen(Request(url, headers={"User-Agent": "VidaliSports/1.0"}), timeout=5) as stream:
+                data = stream.read(limit + 1)
+            break
+        except HTTPError as exc:
+            if attempt or exc.code not in {408, 500, 502, 503, 504} or (exc.headers or {}).get("Retry-After"):
+                raise
+        except (OSError, EOFError, HTTPException):
+            if attempt:
+                raise
+        sleep(.35)
     if len(data) > limit:
         raise ValueError("oversized")
     return data

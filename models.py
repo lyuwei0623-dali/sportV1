@@ -99,5 +99,7 @@ class DailySnapshot:
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # Match the precision of injury observations; truncating would put a later
+    # capture before a report received during the same second.
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 

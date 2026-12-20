@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from forecasting import probability_recommendations
 from models import DailySnapshot, EventAnalysis, Market
+from snapshot_coverage import coverage
 from providers import NoEventsError, ProviderError, fetch_mlb_events, fetch_nba_events
 from service import (build_football_snapshot, build_mlb_snapshot, build_nba_snapshot,
                      fetch_football_session, fetch_session_events, _projection_from_saved_payload)
@@ -238,7 +239,8 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
         changes["added_markets"] += added_market
         changes["schedule_changes"] += int(schedule_changed)
     if not any(changes.values()) and not first_market_pass:
-        return {**report, "status": "nothing_to_fill", "events": len(rows)}
+        return {**report, "status": "nothing_to_fill", "events": len(rows),
+                "coverage": coverage(sport, day, rows.values())}
     payload = {**(prior or {}), "sport": sport, "date_key": key,
                "date_policy": SESSION_POLICY, "version": (prior or {}).get("version") or candidate.version,
                "generated_at": (prior or {}).get("generated_at") or now.isoformat(),
@@ -255,6 +257,7 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
     store.save_early_automatic(sport, key, payload, expected=prior,
                                not_after=(deadline - SAVE_MARGIN) if deadline else None)
     return {**report, **changes, "status": "staged", "events": len(revised),
+            "coverage": coverage(sport, day, revised.values()),
             "last_staged_at": now.isoformat(),
             "first_kickoff": min(parse_time(r["event"]["kickoff"]) for r in revised.values()).isoformat(),
             "models": sum(bool(r.get("projection")) for r in revised.values()),
