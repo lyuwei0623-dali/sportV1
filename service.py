@@ -308,14 +308,11 @@ def build_nba_snapshot(day: date, *, select=None) -> DailySnapshot:
 def fetch_football_session(day: date) -> tuple[list[Event], bool]:
     try:
         events = fetch_session_events(fetch_football_events, day)
-        fallback = False
-        if not events:
-            events = fetch_session_events(fetch_espn_football_events, day)
-            fallback = True
     except ProviderError:
-        events = fetch_session_events(fetch_espn_football_events, day)
-        fallback = True
-    return events, fallback
+        events = []
+    if events:
+        return events, False
+    return fetch_session_events(fetch_espn_football_events, day), True
 
 
 def build_football_snapshot(day: date, *, select=None, espn_only=False, skip_odds=False) -> DailySnapshot:

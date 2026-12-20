@@ -13,6 +13,7 @@ import math
 import hashlib
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
+from http.client import HTTPException
 from time import sleep, monotonic
 from threading import Lock
 from typing import Any, Iterable, Mapping
@@ -64,6 +65,37 @@ _RESPONSE_CACHE = {}
 _CACHE_LOCK = Lock()
 
 
+def _rows(value):
+    return isinstance(value, list) and all(isinstance(item, dict) for item in value)
+
+
+def _validate_response(url, data):
+    """Reject malformed envelopes before caching. An explicit empty list is valid."""
+    if isinstance(data, dict) and (data.get("errors") or data.get("error")):
+        raise ProviderError("來源回報錯誤，請檢查服務狀態或額度")
+    if url.startswith(ODDS_URL.split("{")[0]):
+        if not _rows(data) or any(
+            not _rows(event.get("bookmakers")) or any(
+                not _rows(book.get("markets")) or any(
+                    not _rows(market.get("outcomes")) for market in book["markets"])
+                for book in event["bookmakers"])
+            for event in data
+        ):
+            raise ProviderError("盤口來源格式不完整")
+        return
+    if not isinstance(data, dict):
+        raise ProviderError("資料來源格式不符")
+    if url.startswith(API_FOOTBALL_URL + "/"):
+        rows = data.get("response")
+        if not _rows(rows) and not (url.endswith("/teams/statistics") and isinstance(rows, dict)):
+            raise ProviderError("API-Football 缺少有效資料欄位")
+    elif url == MLB_SCHEDULE_URL:
+        if not _rows(data.get("dates")) or any(not _rows(d.get("games")) for d in data["dates"]):
+            raise ProviderError("MLB 賽程來源格式不完整")
+    elif url.endswith("/scoreboard") and not _rows(data.get("events")):
+        raise ProviderError("ESPN 賽程來源格式不完整")
+
+
 def _get(url: str, *, headers=None, params=None):
     """Short in-process cache to reduce duplicate quota use; never cache errors."""
     identity = json.dumps([url,headers or {},params or {}],sort_keys=True).encode()
@@ -74,11 +106,11 @@ def _get(url: str, *, headers=None, params=None):
         if cached and cached[0]>now:
             return deepcopy(cached[1])
     value = _get_uncached(url,headers=headers,params=params)
-    if not (isinstance(value,dict) and value.get("errors")):
-        with _CACHE_LOCK:
-            if len(_RESPONSE_CACHE)>=256:
-                _RESPONSE_CACHE.clear()
-            _RESPONSE_CACHE[key] = (monotonic()+60,deepcopy(value))
+    _validate_response(url, value)
+    with _CACHE_LOCK:
+        if len(_RESPONSE_CACHE)>=256:
+            _RESPONSE_CACHE.clear()
+        _RESPONSE_CACHE[key] = (monotonic()+60,deepcopy(value))
     return value
 
 
@@ -93,7 +125,10 @@ def _get_uncached(url: str, *, headers: dict[str, str] | None = None, params: di
 
     suffix = ("?" + urlencode(params)) if params else ""
     last_error: Exception | None = None
-    for attempt in range(2):
+    # Only public GETs can be retried; a timed-out paid read may already be charged.
+    public = urlparse(url).hostname in {"site.web.api.espn.com", "statsapi.mlb.com"}
+    attempts = 2 if public else 1
+    for attempt in range(attempts):
         try:
             request_headers = {"User-Agent": "Mozilla/5.0 (compatible; VidaliSports/1.0; +https://vidali-sports.streamlit.app)", "Accept": "application/json"}
             request_headers.update(headers or {})
@@ -101,15 +136,13 @@ def _get_uncached(url: str, *, headers: dict[str, str] | None = None, params: di
             with urlopen(request, timeout=HTTP_TIMEOUT) as response:
                 return json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
-            # Retry quota / gateway errors, but never conceal a 400 / 401 / 403
-            # configuration problem by wasting time on the same request.
-            if exc.code not in {500, 502, 503, 504}:
+            if exc.code not in {408, 500, 502, 503, 504} or (exc.headers or {}).get("Retry-After"):
                 host = urlparse(url).netloc or "資料來源"
                 raise ProviderError(f"{host} 回傳 HTTP {exc.code}；請檢查該來源設定") from exc
             last_error = exc
-        except (URLError, TimeoutError, ValueError, OSError) as exc:
+        except (HTTPException, URLError, TimeoutError, ValueError, OSError) as exc:
             last_error = exc
-        if attempt < 1:
+        if attempt + 1 < attempts:
             sleep(.35 * (attempt + 1))
     raise ProviderError("資料來源暫時無法取得；稍後再試即可，既有快照不會被覆蓋") from last_error
 
@@ -346,13 +379,7 @@ def _api_football_headers() -> dict[str, str]:
 
 def _api_football(path: str, params: dict[str, Any]) -> Any:
     payload = _get(f"{API_FOOTBALL_URL}/{path}", headers=_api_football_headers(), params=params)
-    errors = payload.get("errors") or {}
-    if errors:
-        # API-Football returns useful non-secret details for quota, plan and
-        # invalid-request failures.  Keeping that detail in the administrator
-        # message makes the problem actionable, without ever exposing the key.
-        raise ProviderError("API-Football 無法提供資料，請檢查帳號狀態、方案與額度")
-    return payload.get("response", [])
+    return payload["response"]
 
 
 def _espn_football_payload(url: str, *, league: str, params: dict[str, Any]) -> Any:
@@ -693,7 +720,12 @@ def fetch_football_injury_counts(events: Iterable[Event]) -> dict[str, dict[str,
 
 
 
-def fetch_final_results(sport: str, day: date, *, public_league=None) -> dict[str, dict[str, Any]]:
+def _score_pair(home, away):
+    """Reject blanks, booleans and fractional scores before any int conversion."""
+    return all(re.fullmatch(r"[0-9]{1,3}", str(value)) for value in (home, away))
+
+
+def fetch_final_results(sport: str, day: date, *, public_league=None, api_only=False) -> dict[str, dict[str, Any]]:
     """Return only completed official results for events in a saved snapshot."""
 
     results: dict[str, dict[str, Any]] = {}
@@ -705,7 +737,7 @@ def fetch_final_results(sport: str, day: date, *, public_league=None) -> dict[st
                     continue
                 teams = game.get("teams", {})
                 home, away = teams.get("home", {}), teams.get("away", {})
-                if home.get("score") is None or away.get("score") is None:
+                if not _score_pair(home.get("score"), away.get("score")):
                     continue
                 results[f"mlb:{game.get('gamePk')}"] = {
                     "status": "final", "home_score": int(home["score"]), "away_score": int(away["score"]),
@@ -721,7 +753,7 @@ def fetch_final_results(sport: str, day: date, *, public_league=None) -> dict[st
             competitors = ((item.get("competitions") or [{}])[0].get("competitors") or [])
             home = next((row for row in competitors if row.get("homeAway") == "home"), {})
             away = next((row for row in competitors if row.get("homeAway") == "away"), {})
-            if home.get("score") is None or away.get("score") is None:
+            if not _score_pair(home.get("score"), away.get("score")):
                 continue
             results[f"nba:{item.get('id')}"] = {
                 "status": "final", "home_score": int(home["score"]), "away_score": int(away["score"]),
@@ -741,13 +773,16 @@ def fetch_final_results(sport: str, day: date, *, public_league=None) -> dict[st
                     goals = (item.get("score") or {}).get("fulltime") or {}
                     if not goals and fixture.get("status", {}).get("short") == "FT":
                         goals = item.get("goals", {})
-                    if goals.get("home") is None or goals.get("away") is None:
+                    if not _score_pair(goals.get("home"), goals.get("away")):
                         continue
                     results[f"football:{fixture.get('id')}"] = {
                         "status": "final", "home_score": int(goals["home"]), "away_score": int(goals["away"]),
                     }
         except ProviderError:
-            pass
+            if api_only:
+                raise
+        if api_only:
+            return results
         # ESPN IDs settle snapshots created through the keyless fallback.
         for league_name, espn_league in ESPN_SOCCER_LEAGUES.items():
             if public_league is not None and league_name != public_league:
@@ -766,9 +801,7 @@ def fetch_final_results(sport: str, day: date, *, public_league=None) -> dict[st
                     home = next((row for row in competitors if row.get("homeAway") == "home"), {})
                     away = next((row for row in competitors if row.get("homeAway") == "away"), {})
                     if (not item.get("id") or not taiwan_day_matches(item.get("date"), day)
-                            or not all(str(team.get("score", "")).isascii()
-                                       and str(team.get("score", "")).isdigit()
-                                       for team in (home, away))):
+                            or not _score_pair(home.get("score"), away.get("score"))):
                         continue
                     results[f"football:espn:{espn_league}:{item.get('id')}"] = {
                         "status": "final", "home_score": int(home["score"]), "away_score": int(away["score"]),

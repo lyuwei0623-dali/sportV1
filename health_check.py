@@ -8,6 +8,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import Request,urlopen
 from providers import fetch_mlb_events,fetch_nba_events,fetch_espn_football_events
 from time_utils import TAIPEI,session_day_matches,session_label,SESSION_POLICY
@@ -31,8 +32,16 @@ def app_probe():
             body=r.read(2048).decode("utf-8",errors="replace").strip().lower()
             return {"source":"app","status":"http_only_unverified" if r.status==200 else "unavailable",
                     "streamlit_health":body=="ok", "scope":"HTTP檢查不代表會員登入／Supabase正常"}
+    except HTTPError as exc:
+        code = f"HTTP_{exc.code}" if 300 <= exc.code <= 599 else "HTTP_OTHER"
+    except TimeoutError:
+        code = "TIMEOUT"
+    except URLError as exc:
+        code = "TIMEOUT" if isinstance(exc.reason, TimeoutError) else "NETWORK"
     except Exception:
-        return {"source":"app","status":"unavailable","scope":"網路／休眠／存取權限需另查"}
+        code = "UNKNOWN"
+    return {"source":"app","status":"unavailable","code":code,
+            "scope":"僅網站探測失敗，未驗證會員登入或資料庫"}
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("--output",default="health-report.json")

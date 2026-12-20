@@ -1,0 +1,31 @@
+"""Aggregate diagnostics only. No identifiers, prices, names or raw provider data."""
+from math import isfinite
+from time_utils import parse_time, session_day_matches
+
+
+def coverage(sport, day, rows, *, generated=None):
+    # A new run_one snapshot is stamped by save_snapshot; staged and retained
+    # versions must instead supply their own per-event capture evidence.
+    counts = dict(pregame_models=0, spread=0, total=0)
+    if sport == "nba":
+        counts["injury"] = dict(reported=0, partial=0, unknown=0)
+    for item in rows:
+        start = parse_time((item.get("event") or {}).get("kickoff"))
+        captured = parse_time(generated or item.get("captured_at"))
+        if (not item.get("projection") or not start or not captured or captured >= start
+                or not session_day_matches(start, day)
+                or (not generated and item.get("capture_schema") != 3)):
+            continue
+        counts["pregame_models"] += 1
+        for kind in ("spread", "total"):
+            line = (item.get("market") or {}).get(kind + "_line")
+            counts[kind] += int(type(line) in (int, float) and isfinite(line)
+                                and (kind == "spread" or line > 0))
+        if sport == "nba":
+            data = (item.get("model_inputs") or {}).get("nba_availability") or {}
+            issued, observed = parse_time(data.get("reported_at")), parse_time(data.get("observed_at"))
+            status = data.get("status")
+            if not (issued and observed and issued <= observed <= captured and status in ("reported", "partial")):
+                status = "unknown"
+            counts["injury"][status] += 1
+    return counts
