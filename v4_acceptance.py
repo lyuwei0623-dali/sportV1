@@ -17,9 +17,15 @@ def coverage(feed, day):
     for label in ("NBA", "MLB", "歐洲足球"):
         games = [g for g in feed["games"] if g["day"] == day.isoformat() and
                  (g["league"] if g["league"] in ("NBA", "MLB") else "歐洲足球") == label]
+        modeled = [g for g in games if g["verified"] and g["score"]]
         result.append({
             "類別": label, "快照場數": str(len(games)) if games else "無資料",
-            "賽前模型": sum(bool(g["verified"] and g["score"]) for g in games),
+            "賽前模型": len(modeled),
+            "缺有效模型": len(games) - len(modeled) if games else "—",
+            "缺讓分": sum(g["picks"][1][4] != "market_line" for g in modeled) if modeled else "—",
+            "缺大小": sum(g["picks"][2][4] != "market_line" for g in modeled) if modeled else "—",
+            "傷停未齊": sum(len(g["injuries"]) < 2 for g in modeled) if modeled and label == "NBA" else "—",
+            "已開賽待確認": sum(g["started"] and g["final"] is None for g in games) if games else "—",
             "保存時已開賽且缺模型": sum(not g["score"] and g["late"] for g in games),
             "賽前缺模型": sum(not g["score"] and (g["verified"] or g.get("schedule_seen_pregame")) for g in games),
             "實際雙盤": sum(all(p[4] == "market_line" for p in g["picks"][1:]) for g in games),
@@ -75,6 +81,7 @@ def render(st, store):
         feed = read_feed(store, now)
         rows = coverage(feed, selected)
         st.table(rows)
+        st.caption("缺讓分／大小、NBA 傷停未齊以有賽前模型的場次計算。— 表示無樣本或不適用。已開賽待確認含進行中、延期或未取得終場，不代表漏結算。")
         if any(r["保存時已開賽且缺模型"] for r in rows):
             st.warning("部分場次在保存時已開賽。請核對排程啟動時間，不補造賽前預測。")
         feed["initial"] = selected.isoformat()

@@ -1,11 +1,11 @@
 """Opt-in second clock for a running Streamlit process. Never depends on a member session."""
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from threading import Lock, Thread
 from time import sleep
 
 from daily_snapshots import run_one
-from storage import SupabaseSnapshotStore, create_store
+from storage import StorageError, SupabaseSnapshotStore, create_store
 from time_utils import TAIPEI
 
 SLOTS = ("12:08", "18:08")
@@ -28,8 +28,14 @@ def due(now):
 
 def check(now, state, factory=create_store):
     tick = due(now)
-    if tick is None or state.get("tick") == tick:
+    if tick is None:
         return
+    attempts = 0
+    if state.get("tick") == tick:
+        retry = state.get("retry_at")
+        if not retry or now < retry:
+            return
+        attempts = state["preflight_failures"]
     state.clear()
     state["tick"] = tick
     try:
@@ -37,6 +43,13 @@ def check(now, state, factory=create_store):
         if not isinstance(store, SupabaseSnapshotStore):
             raise ValueError("permanent storage required")
         store.check_read_access()
+    except StorageError as error:
+        # Only preflight is safe to repeat. No provider or write has started.
+        state["storage"] = "unavailable"
+        if error.code in ("STORAGE_NETWORK", "STORAGE_TIMEOUT", "STORAGE_UPSTREAM") and attempts < 2:
+            state["preflight_failures"] = attempts + 1
+            state["retry_at"] = now + timedelta(minutes=(3, 10)[attempts])
+        return
     except Exception:
         state["storage"] = "unavailable"
         return
@@ -85,6 +98,8 @@ def status():
             return "未啟用"
         state = _state.get("last", {})
         if state.get("storage"):
+            if state.get("retry_at"):
+                return "資料庫暫時無法連線；預計 " + state["retry_at"].astimezone(TAIPEI).strftime("%H:%M") + " 重查"
             return "資料庫檢查未完成"
         if not state.get("tick"):
             return "等待檢查"

@@ -52,6 +52,21 @@ def run_one(store, sport, day, *, builder=None):
             "generated_at": snapshot.generated_at}
 
 
+def _ahead(store, sport, phase):
+    """A distinct public-only pass; report independently without retrying writes."""
+    from early_snapshots import run_early
+    try:
+        extra = run_early(store, sport, phase)
+        return {key: extra[key] for key in
+                ("date_key", "status", "events", "models", "coverage") if key in extra}
+    except StorageError as exc:
+        return dict(status="failed", code=exc.code if exc.code in STORAGE_CODES else "STORAGE_UNKNOWN")
+    except ProviderError:
+        return dict(status="failed", code="PROVIDER_UNAVAILABLE")
+    except Exception:
+        return dict(status="failed", code="UNEXPECTED_ERROR")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="台灣中午賽前快照（僅新增，不覆蓋）")
     parser.add_argument("--sport", required=True, choices=tuple(BUILDERS))
@@ -59,6 +74,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     day = current_session_day(datetime.now(timezone.utc))
     report = {"sport": args.sport, "date_key": day.isoformat()}
+    ahead = {}
     staged = os.getenv("V4_EARLY_SNAPSHOTS") == "1" and args.phase != "legacy"
     if args.phase in ("schedule", "early") and not staged:
         print(json.dumps({**report, "phase": args.phase, "status": "disabled"}, ensure_ascii=False))
@@ -94,16 +110,14 @@ def main(argv=None):
             # A different date's public schedule may still be available.
             report.update(status="failed", code="PROVIDER_UNAVAILABLE")
         if football_clock:
-            try:
-                extra = run_early(store, "football", "scout")
-                report["football_ahead"] = {key: extra[key] for key in
-                                            ("date_key", "status", "events", "models") if key in extra}
-            except StorageError as exc:
-                report["football_ahead"] = dict(status="failed", code=exc.code if exc.code in STORAGE_CODES else "STORAGE_UNKNOWN")
-            except ProviderError:
-                report["football_ahead"] = dict(status="failed", code="PROVIDER_UNAVAILABLE")
-            except Exception:
-                report["football_ahead"] = dict(status="failed", code="UNEXPECTED_ERROR")
+            ahead = _ahead(store, "football", "scout")
+        elif (args.sport in ("nba", "mlb") and staged and args.phase == "recover"
+              and os.getenv("SNAPSHOT_CRON") and phase_day("schedule", observed) is not None):
+            # If yesterday's evening job was skipped or late, use the overnight
+            # recovery slot to seed tomorrow's slate without any metered reads.
+            ahead = _ahead(store, args.sport, "schedule")
+        if ahead:
+            report[args.sport + "_ahead"] = ahead
     except StorageError as exc:
         report.update(status="failed", code=exc.code if exc.code in STORAGE_CODES else "STORAGE_UNKNOWN")
     except ProviderError:
@@ -112,7 +126,7 @@ def main(argv=None):
         # Never print exception text, tracebacks, secrets or original payloads.
         report.update(status="failed", code="UNEXPECTED_ERROR")
     print(json.dumps(report, ensure_ascii=False))
-    return int(report["status"] == "failed" or report.get("football_ahead", {}).get("status") == "failed")
+    return int(report["status"] == "failed" or ahead.get("status") == "failed")
 
 
 if __name__ == "__main__":
