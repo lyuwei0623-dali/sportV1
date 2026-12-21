@@ -160,7 +160,10 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
             candidate = build_football_snapshot(day, select=eligible, espn_only=True,
                                                 skip_odds=scout or (seeded and not first_market_pass))
         else:
-            candidate = (builder or BUILDERS[sport])(day, select=eligible)
+            options = {}
+            if not builder and sport == "nba" and not (prior or {}).get("nba_rotation_batch"):
+                options["history_store"] = store
+            candidate = (builder or BUILDERS[sport])(day, select=eligible, **options)
     except NoEventsError:
         return {**report, "status": "no_events"}
     now = clock()
@@ -251,6 +254,8 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
                "last_staged_at": now.isoformat(), "revision_id": uuid4().hex,
                "source_summary": list(dict.fromkeys([*((prior or {}).get("source_summary") or []), *candidate.source_summary])),
                "events": sorted(revised.values(), key=lambda r: (parse_time(r["event"]["kickoff"]),r["event"]["event_id"]))}
+    if sport == "nba" and changes["added_models"] and candidate.nba_rotation_batch:
+        payload["nba_rotation_batch"] = candidate.nba_rotation_batch
     if scout and (not prior or not any(i.get("projection") for i in rows.values())):
         payload["public_scout"] = True
     if first_market_pass:

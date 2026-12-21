@@ -93,9 +93,13 @@ class DailySnapshot:
     events: tuple[EventAnalysis, ...]
     source_summary: tuple[str, ...]
     version: str = "audit-v3.1"
+    nba_rotation_batch: tuple[dict[str, Any], ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if not self.nba_rotation_batch:
+            data.pop("nba_rotation_batch")
+        return data
 
 
 def utc_now_iso() -> str:
