@@ -260,12 +260,23 @@ def build_mlb_snapshot(day: date, *, select=None) -> DailySnapshot:
     return DailySnapshot("mlb", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes))
 
 
-def build_nba_snapshot(day: date, *, select=None) -> DailySnapshot:
+def build_nba_snapshot(day: date, *, select=None, history_store=None) -> DailySnapshot:
     events = fetch_session_events(fetch_nba_events, day)
     if not events:
         raise NoEventsError("當日沒有可建立的 NBA 賽事；未覆蓋既有快照")
     active = [e for e in events if _upcoming(e) and (select is None or select(e))]
     team_profiles = fetch_nba_team_profiles(active, day + timedelta(days=1)) if active else {}
+    rotation, batch = None, ()
+    reason = "history_unavailable"
+    if (isinstance(history_store, SupabaseSnapshotStore) and active
+            and all(parse_time(e.kickoff) > datetime.now(timezone.utc) + timedelta(minutes=5)
+                    for e in active)):
+        try:
+            from nba_rotation_history import collect
+            rotation, batch = collect(history_store, day)
+        except Exception:
+            # Never surface database/provider errors or block the original model.
+            reason = "history_read_failed"
     injury_report = fetch_report() if active else None
     lineup_fit = load_lineup_fit() if injury_report else {}
     notes = ["ESPN NBA 賽程、球隊得失分與賽季勝率"]
@@ -301,8 +312,14 @@ def build_nba_snapshot(day: date, *, select=None) -> DailySnapshot:
         inputs = {"teams": {str(k):v for k,v in team_profiles.items() if str(k) in (str(event.metadata.get("home_team_id")),str(event.metadata.get("away_team_id")))}, "retrieved_at": utc_now_iso()}
         inputs["nba_availability"] = availability
         inputs["nba_lineup_shadow"] = compare_lineups(event, projection, availability, lineup_fit)
+        try:
+            inputs["nba_rotation_shadow"] = (rotation.compare(event, projection, availability)
+                                              if rotation else {"status": reason, "decision": "PASS"})
+        except Exception:
+            inputs["nba_rotation_shadow"] = {"status": "invalid_evidence", "decision": "PASS"}
         analyses.append(EventAnalysis(event, projection, market, recommendations, tuple(warnings), inputs))
-    return DailySnapshot("nba", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes))
+    return DailySnapshot("nba", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes),
+                         nba_rotation_batch=tuple(batch))
 
 
 def fetch_football_session(day: date) -> tuple[list[Event], bool]:
@@ -486,6 +503,8 @@ def save_snapshot(store: SnapshotStore, snapshot: DailySnapshot, *, only_if_abse
     import uuid
     payload = json.loads(json.dumps(snapshot.as_dict(),ensure_ascii=False,allow_nan=False))
     prior = store.get_automatic_snapshot(snapshot.sport,snapshot.date_key) or {}
+    if snapshot.sport == "nba" and prior.get("nba_rotation_batch"):
+        payload["nba_rotation_batch"] = deepcopy(prior["nba_rotation_batch"])
     if only_if_absent and prior:
         raise StorageError("當日快照已存在；排程不覆蓋既有內容", code="STORAGE_CONFLICT")
     payload["revision_id"] = uuid.uuid4().hex

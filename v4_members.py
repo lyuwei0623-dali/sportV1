@@ -200,7 +200,10 @@ def read_rows(store, first, last):
             copy.pop("prediction_history", None)
             copy["model_inputs"] = {"nba_availability": (item.get("model_inputs") or {}).get("nba_availability")}
             items.append(copy)
-        compact.append({"date_key": row["date_key"], "sport": row["sport"], field: dict(snap, events=items) if snap else None})
+        public = dict(snap, events=items) if snap else None
+        if public:
+            public.pop("nba_rotation_batch", None)
+        compact.append({"date_key": row["date_key"], "sport": row["sport"], field: public})
     return compact
 
 

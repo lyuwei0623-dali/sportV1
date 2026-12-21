@@ -9,6 +9,9 @@ def coverage(sport, day, rows, *, generated=None):
     counts = dict(in_window=0, pregame_models=0, spread=0, total=0)
     if sport == "nba":
         counts["injury"] = dict(reported=0, partial=0, unknown=0)
+        counts["rotation"] = dict(shadow_only=0, partial_coverage=0, insufficient_history=0,
+                                  missing_evidence=0, outside_support=0, history_read_failed=0,
+                                  invalid_evidence=0, unavailable=0)
     for item in rows:
         start = parse_time((item.get("event") or {}).get("kickoff"))
         captured = parse_time(generated or item.get("captured_at"))
@@ -30,6 +33,10 @@ def coverage(sport, day, rows, *, generated=None):
             if not (issued and observed and issued <= observed <= captured and status in ("reported", "partial")):
                 status = "unknown"
             counts["injury"][status] += 1
+            shadow = (item.get("model_inputs") or {}).get("nba_rotation_shadow") or {}
+            state = shadow.get("status") if isinstance(shadow, dict) else None
+            rotation = counts["rotation"]
+            rotation[state if isinstance(state, str) and state in rotation else "unavailable"] += 1
     n = counts["pregame_models"]
     counts["missing"] = dict(model=counts["in_window"] - n, spread=n - counts["spread"],
                              total=n - counts["total"])

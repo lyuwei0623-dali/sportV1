@@ -30,7 +30,8 @@ def run_one(store, sport, day, *, builder=None):
         return {"status": "existing_preserved", "events": len(existing.get("events", [])),
                 "coverage": coverage(sport, day, existing.get("events", []))}
     try:
-        snapshot = (builder or BUILDERS[sport])(day)
+        kwargs = {"history_store": store} if not builder and sport == "nba" else {}
+        snapshot = (builder or BUILDERS[sport])(day, **kwargs)
     except NoEventsError:
         return {"status": "no_events", "events": 0}
     if snapshot.sport != sport or snapshot.date_key != day.isoformat():
