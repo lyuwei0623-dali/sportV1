@@ -10,9 +10,10 @@ from urllib.request import urlopen
 from providers import (ESPN_SOCCER_LEAGUES, FOOTBALL_LEAGUES, HTTP_TIMEOUT, ODDS_URL,
                        ProviderError, fetch_final_results)
 from service import fetch_session_results
+from snapshot_coverage import coverage
 from storage import StorageError, SupabaseSnapshotStore, create_store
-from time_utils import TAIPEI, SESSION_POLICY, parse_time, session_day_matches
-from v4_pipeline import plan_refresh, preview_refresh, preview_results, quota_summary
+from time_utils import TAIPEI, SESSION_POLICY, filter_snapshot_window, parse_time, session_day_matches
+from v4_pipeline import plan_refresh, preview_refresh, preview_results, quota_summary, supported_final
 
 
 def utc():
@@ -117,7 +118,16 @@ def _football_finals(pending, key):
     return results, failures
 
 
-def maintain(store, sport, key, budget, *, write=False, clock=utc):
+def maintenance_audit(snap, key, now):
+    """Count the selected release only. Never count a preview as persisted."""
+    rows = filter_snapshot_window(snap)["events"]
+    counts = coverage(snap["sport"], key, rows)
+    started = [item for item in rows if parse_time(item["event"]["kickoff"]) < now]
+    confirmed = sum(supported_final(snap["sport"], item.get("settlement")) for item in started)
+    return dict(counts, stored_finals=confirmed, started_unconfirmed=len(started) - confirmed)
+
+
+def maintain(store, sport, key, budget, *, write=False, clock=utc, audit=False, catchup=False):
     row = store._row(sport, key.isoformat())
     if not row:
         return {"state": "empty"}
@@ -133,9 +143,24 @@ def maintain(store, sport, key, budget, *, write=False, clock=utc):
         versions[name] = snap
     now = clock()
     changes, report = {}, {"state": "unchanged"}
+    visible = "published" if row.get("published_payload") is not None else "automatic"
+    if audit:
+        if visible in versions:
+            report["before"] = maintenance_audit(versions[visible], key, now)
+        else:
+            report["coverage_unavailable"] = True
+    if catchup:
+        budget = None
     pending = [item["event"] for snap in versions.values() for item in snap["events"]
-               if not item.get("settlement") and parse_time(item["event"]["kickoff"]) < now]
+               if not item.get("settlement") and session_day_matches(item["event"].get("kickoff"), key)
+               and parse_time(item["event"]["kickoff"]) < now]
     if sport == "football":
+        if catchup:
+            # Older passes must not spend additional credits or guess provider IDs.
+            public = [e for e in pending if str(e.get("event_id")).startswith("football:espn:")]
+            report["non_public_deferred"] = len({e["event_id"] for e in pending} -
+                                                {e["event_id"] for e in public})
+            pending = public
         results, failures = _football_finals(pending, key)
         if failures:
             report["failed_sources"] = failures
@@ -171,6 +196,9 @@ def maintain(store, sport, key, budget, *, write=False, clock=utc):
                 changes[field.replace("_payload", "_at")] = stamp.isoformat()
             _commit(store, row, changes)
             report["state"] = "saved"
+    if audit and visible + "_payload" in changes:
+        field = "after_commit" if write else "preview_only"
+        report[field] = maintenance_audit(changes[visible + "_payload"], key, clock())
     return report
 
 
@@ -195,16 +223,20 @@ def main():
         print("configuration_unavailable")
         return 1
     today, failed = utc().astimezone(TAIPEI).date(), False
-    for offset in (1, 0, 2):
+    # Current game day, tomorrow, yesterday, then two older public-only passes.
+    # Keep priority on the normal three dates if the runner is delayed.
+    for offset in (1, 0, 2, 3, 4):
         key = today - timedelta(days=offset)
         for sport in ("nba", "football", "mlb"):
             try:
-                report = maintain(store, sport, key, budget if args.odds_cap else None, write=args.commit)
+                report = maintain(store, sport, key, budget if args.odds_cap else None,
+                                  write=args.commit, audit=True, catchup=offset > 2)
                 if report.get("failed_sources"):
                     failed = True
             except Exception:
                 report, failed = {"state": "failed"}, True
-            print(json.dumps(dict(report, sport=sport, query_day=key.isoformat())))
+            print(json.dumps(dict(report, sport=sport, query_day=key.isoformat(),
+                                  game_day=(key + timedelta(days=1)).isoformat())))
     print(json.dumps({"remaining": budget.remaining, "quota_unavailable": budget.failed,
                       "batches": len(budget.batches)}))
     return int(failed or budget.failed or (args.odds_cap > 0 and not budget.key))

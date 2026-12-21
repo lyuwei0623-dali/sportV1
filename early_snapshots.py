@@ -121,8 +121,12 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
     report = {"phase": phase, "date_key": key}
     visible, label = store.get_member_snapshot(sport, key)
     if visible is not None and label != "自動更新推薦｜尚未人工校正":
-        return {**report, "status": "published_preserved"}
+        return {**report, "status": "published_preserved",
+                "coverage": coverage(sport, day, visible.get("events", []))}
     prior = store.get_automatic_snapshot(sport, key)
+    if prior and (prior.get("date_policy") != SESSION_POLICY or prior.get("sport") != sport
+                  or prior.get("date_key") != key):
+        return {**report, "status": "legacy_or_mismatch_preserved"}
     rows = {row["event"]["event_id"]: row for row in (prior or {}).get("events", [])}
     sources = {_football_source(row["event"]) for row in rows.values()} - {None}
     scout = phase == "scout"
@@ -152,9 +156,9 @@ def run_early(store, sport, phase, *, clock=None, schedule=None, builder=None):
             candidate = DailySnapshot(sport, key, clock().isoformat(),
                                       tuple(EventAnalysis(e, None, None, ()) for e in events),
                                       ("提前保存來源賽程，尚未計算模型或實際盤口",))
-        elif not builder and (scout or seeded):
+        elif not builder and (scout or seeded or (sport == "football" and sources == {"espn"})):
             candidate = build_football_snapshot(day, select=eligible, espn_only=True,
-                                                skip_odds=scout or not first_market_pass)
+                                                skip_odds=scout or (seeded and not first_market_pass))
         else:
             candidate = (builder or BUILDERS[sport])(day, select=eligible)
     except NoEventsError:
