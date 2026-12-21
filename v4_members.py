@@ -64,6 +64,22 @@ def _pick(item, kind, final, verified):
     return [side, line, prob, outcome if eligible else None, state]
 
 
+def _injury_breakdown(listed, out, uncertain):
+    """Only export counts reconciled with the saved snapshot, never player names."""
+    if not isinstance(listed, dict) or not listed:
+        return None
+    statuses = ("Out", "Doubtful", "Questionable", "Probable", "Available")
+    counts = dict.fromkeys(statuses, 0)
+    for status in listed.values():
+        if status not in statuses:
+            return None
+        counts[status] += 1
+    split = {key: counts[key] for key in ("Doubtful", "Questionable", "Probable")}
+    if counts["Out"] != out or sum(split.values()) != uncertain:
+        return None
+    return split
+
+
 def _injuries(item):
     data = (item.get("model_inputs") or {}).get("nba_availability") or {}
     issued, observed = parse_time(data.get("reported_at")), parse_time(data.get("observed_at"))
@@ -75,7 +91,11 @@ def _injuries(item):
         details = data.get("sides", {}).get(side) or {}
         counts = [details.get(k) for k in ("out_count", "uncertain_count")]
         if details.get("status") == "reported" and all(type(x) is int and x >= 0 for x in counts):
-            rows.append([side, *counts, _stamp(issued), _stamp(observed)])
+            row = [side, *counts, _stamp(issued), _stamp(observed)]
+            split = _injury_breakdown(details.get("listed"), *counts)
+            if split is not None:
+                row.append(split)
+            rows.append(row)
     return rows
 
 

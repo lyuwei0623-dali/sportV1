@@ -136,6 +136,8 @@ click({page:'4'});click({logout:''});assert.equal(action,'logout');
         assets = dashboard_assets()
         feed = member_data([self.row],self.f.now)
         feed.update(member=True, expires="11/20 09:00")
+        feed["games"][0]["injuries"] = [
+            ["away", 3, 2, "11/13 11:00", "11/13 11:10", {"Doubtful": 0, "Questionable": 1, "Probable": 1}]]
         page = """<!doctype html><meta charset="utf-8"><body style="margin:0"><div id="host"></div>
         <script type="module">
         const host=document.getElementById("host");
@@ -173,6 +175,12 @@ click({page:'4'});click({logout:''});assert.equal(action,'logout');
         checkContact();
         if(!shadow.querySelector(".game")||host.scrollWidth>innerWidth+1)throw Error("card width");
         shadow.querySelector("summary").click();
+        for(const selector of [".inside .availability", ".injuries .availability"]){
+          const panel=shadow.querySelector(selector);
+          if(!panel || panel.querySelectorAll("dd").length!==4)throw Error("availability");
+          if(panel.offsetWidth && [panel,...panel.querySelectorAll("dt,dd")].some(
+             el=>el.scrollWidth>el.clientWidth+1))throw Error("availability overflow");
+        }
         data.games[0].final=[100,119];data.games[0].picks[0][3]="won";
         draw();
         checkContact();

@@ -174,3 +174,23 @@
   .vd-connected:has(.member-line) .vd-contact{justify-content:center}
   .vd-connected:has(.member-line)::before,.vd-connected:has(.member-line)::after{opacity:.65}
 }
+.availability{
+  container-type:inline-size;padding:14px 0;border-bottom:1px solid var(--border);
+  text-align:left;font-variant-numeric:tabular-nums;
+}
+.availability-team{display:flex;align-items:center;gap:9px;font-size:.95rem}
+.availability dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0 7px}
+.availability dl>div{
+  padding:7px 2px;background:#ffffff06;border:1px solid #ffffff10;
+  border-radius:8px;text-align:center;line-height:1.45;
+}
+.availability dt{font-size:.8rem;font-weight:600}
+.availability dd{margin:1px 0 0;color:#f5f6fa;font-size:.94rem;font-weight:700}
+.availability-out{color:#ff959c}
+.availability-unlikely{color:#ffb679}
+.availability-question,.availability-other{color:#f4d182}
+.availability-likely{color:#74dfc3}
+.availability small{font-size:.77rem;color:#b7bfcc;line-height:1.55}
+@container (min-width:430px){
+  .availability dl:has(.availability-likely){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
