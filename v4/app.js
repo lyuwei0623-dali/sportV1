@@ -1,6 +1,7 @@
 const live=typeof feed!=='undefined';
 const $=s=>document.querySelector(s), anchor=live?feed.anchor:'2026-12-15';
-const connected=typeof bridge!=='undefined',first=connected?'2020-01-01':live?feed.first:games[0].day,last=live?feed.last:games.at(-1).day;
+const scheduleOnly=live&&feed.guest===true&&feed.scheduleOnly===true;
+const connected=typeof bridge!=='undefined',first=connected&&!scheduleOnly?'2020-01-01':live?feed.first:games[0].day,last=live?feed.last:games.at(-1).day;
 const guest=live&&feed.guest===true;
 // Keep one real link across tab changes and Streamlit refreshes. Guests keep the header link.
 const officialLine=!guest && $('.vd-line');
@@ -31,7 +32,7 @@ const btn=(attr,content,cls='',a='')=>`<button ${attr} class="${cls}" ${a?'aria-
 const section=(i,t,extra='')=>`<div class="line"><h2>${icon(i,20)}${t}</h2>${extra}</div>`;
 if(live)day=feed.initial;
 const prior=connected?bridge.previous:null;
-if(prior && prior.anchor===anchor){
+if(prior && prior.anchor===anchor && !scheduleOnly){
  ({page,day,historyDay,month,group,tab,days,fold}=prior);
 }
 const loaded=d=>!connected||d>=feed.first||d.slice(0,7)===feed.archive?.slice(0,7);
@@ -117,6 +118,7 @@ function guestBody(g,team,a,h){
  const center=g.final?`<small>最終比分</small><div>${g.final[0]} <span>:</span> ${g.final[1]}</div>`
   :`<small>台灣時間</small><div class="guest-time">${g.t}</div>`;
  const arena=`<div class="arena">${team(g.a,a,'客')}<div class="numbers">${center}</div>${team(g.h,h,'主')}</div>`;
+ if(scheduleOnly)return arena;
  if(!g.final)return arena+(g.status?'<div class="grade-note">延期或取消，不列入戰績</div>':
   btn('data-login',icon('user',16)+' 會員登入查看賽前預測','guest-cta'));
  if(!g.results.some(Boolean))return arena+'<div class="grade-note">僅顯示終場比分，不列入戰績</div>';
@@ -194,6 +196,13 @@ function render(){
   $('.member-line').append(officialLine);
  }
  if(page===2)document.querySelector('.right .trend')?.remove();
+ if(scheduleOnly){
+   $('#user').innerHTML='<span class="guest-login">賽程測試</span>';
+   $('#nav').innerHTML='';
+   document.querySelectorAll('[data-page]:not(.brand),.right .trend,.right .vip,.dates,[data-calendar]').forEach(el=>el.remove());
+   document.querySelector('main h1').textContent=day.replaceAll('-','/')+' 賽程';
+   document.querySelector('main .meta small').textContent='台灣時間（UTC+8）';
+ }
  if(!live)document.querySelector('main').insertAdjacentHTML('afterbegin','<div class="hint" style="margin-bottom:12px;color:#efc77c">V4.0 示範資料 · 非即時賽事或真實績效</div>');
  document.querySelectorAll('article.game').forEach(el=>el.id=el.querySelector('[data-star]').dataset.star);
 }

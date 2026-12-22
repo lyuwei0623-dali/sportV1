@@ -1,0 +1,14 @@
+.env*
+.streamlit/secrets.toml
+.git
+.github
+data
+*.db
+*.sqlite*
+*.log
+tests
+.venv
+__pycache__
+*.sql
+*.jsonl
+v4/demo.js

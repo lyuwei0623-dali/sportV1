@@ -217,7 +217,7 @@ class SessionWindowTests(unittest.TestCase):
 
 class SessionUiTests(unittest.TestCase):
     def test_admin_form_and_member_preview_share_filter_and_chinese_names(self):
-        from streamlit.testing.v1 import AppTest
+        from app_test_helpers import login_page
         future_day = date(2030, 10, 25)
         for sport, label, home, away, chinese in (
                 ("nba", "NBA", "Los Angeles Lakers", "Boston Celtics", "洛杉磯湖人"),
@@ -236,7 +236,7 @@ class SessionUiTests(unittest.TestCase):
                 store.save_automatic(sport, future_day.isoformat(), snap)
                 stored_before = store.get_automatic_snapshot(sport, future_day.isoformat())
                 with patch.dict(os.environ, {"APP_ADMIN_PASSWORD": "test-admin-only", "APP_MEMBER_PASSWORD": "test-member-only"}), patch("storage.create_store", return_value=(store, "測試")):
-                    at = AppTest.from_file(str(Path(__file__).resolve().parents[1]/"app.py")).run()
+                    at = login_page()
                     at.radio[0].set_value("管理員").run()
                     at.text_input[0].set_value("test-admin-only")
                     at.button[0].click().run()
