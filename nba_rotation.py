@@ -61,6 +61,7 @@ class Rotation:
         self.cutoff = cutoff
         self.minutes = defaultdict(list)
         self.rates = defaultdict(Counter)
+        self.unmatched = Counter()
         self.samples = []
         self.pairs = []
         self.seen = set()
@@ -79,9 +80,34 @@ class Rotation:
         for box in sorted(eligible, key=lambda x: parse_time(x["observed"])):
             self._learn(box)
 
-    def _role(self, team, player, at):
+    def _recent(self, team, player, at):
         history = [n for _, stamp, n in sorted(self.minutes.get((team, player), ())) if stamp < at]
-        return mean(history[-10:]) if len(history) >= MIN_APPEARANCES else None
+        return history[-10:]
+
+    def _role(self, team, player, at):
+        recent = self._recent(team, player, at)
+        return mean(recent) if len(recent) >= MIN_APPEARANCES else None
+
+    def usage(self, event, data):
+        """Freeze descriptive minutes, independent of the model's DNP support."""
+        observed, start = parse_time(data.get("observed_at")), parse_time(event.kickoff)
+        if (not observed or not start or not self.cutoff <= observed < start
+                or season(start) != season(self.cutoff) or event.event_id in self.seen):
+            return {}
+        usage = {}
+        for side in SIDES:
+            team = getattr(event, side)
+            listed = data.get("sides", {}).get(side, {}).get("listed") or {}
+            people = {}
+            for name, status in listed.items():
+                if status == "Available":
+                    continue
+                recent = self._recent(team, identity(name), observed)
+                if len(recent) >= MIN_APPEARANCES:
+                    people[name] = {"games": len(recent), "minutes": round(mean(recent), 1)}
+            if people:
+                usage[side] = {"team": team, "players": people}
+        return usage
 
     def _learn(self, box):
         cutoff = parse_time(box.get("captured"))
@@ -101,12 +127,12 @@ class Rotation:
                         continue
                     role = self._role(team, player, cutoff)
                     if player not in minutes:
+                        self.unmatched[status] += 1
                         if role is not None:
                             complete = False
                         continue  # not listed in a box is not proof of a DNP
                     played = minutes[player] > 0
-                    if status in UNCERTAIN:
-                        self.rates[status][played] += 1
+                    self.rates[status][played] += 1
                     if role is not None:
                         supported = True
                     if role is not None and not played:
@@ -134,6 +160,13 @@ class Rotation:
         result = dict(version=1, decision="PASS", status="missing_evidence",
                       cutoff=self.cutoff.isoformat(), games=len(self.samples), boxes=len(self.seen),
                       prior_pairs=len(self.pairs))
+        # Descriptive counts only. No missing box entry becomes a DNP, and no
+        # historical rate for Out changes the pregame absence rule.
+        result["prior_attendance"] = {
+            key: dict(played=self.rates[key][True], dnp=self.rates[key][False],
+                      unmatched=self.unmatched[key])
+            for key in ("Out", *UNCERTAIN)
+        }
         if self.pairs:
             result["prior_brier"] = [mean(col) for col in zip(*self.pairs)]
         observed, start = parse_time(data.get("observed_at")), parse_time(event.kickoff)

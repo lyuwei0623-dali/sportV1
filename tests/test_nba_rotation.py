@@ -185,6 +185,8 @@ class PlayerShadow(TestCase):
                          for _ in range(2)]
         a, b = [s.events[0] for s in snapshots]
         self.assertEqual(a.model_inputs["nba_rotation_shadow"]["status"], "shadow_only")
+        self.assertEqual(a.model_inputs["nba_availability"]["usage"]["home"]["players"]["Guard, Test"],
+                         {"minutes": 30, "games": 10})
         self.assertEqual(b.model_inputs["nba_rotation_shadow"]["status"], "history_read_failed")
         self.assertNotIn("private", str(b))
         self.assertEqual(a.projection, b.projection)

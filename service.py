@@ -297,6 +297,12 @@ def build_nba_snapshot(day: date, *, select=None, history_store=None) -> DailySn
         market = market_for_event(event, odds)
         projection = _nba_projection(event, team_profiles)
         availability = matchup_features(event, injury_report)
+        if rotation:
+            try:
+                availability["usage"] = rotation.usage(event, availability)
+            except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError):
+                # An incomplete usage lookup cannot discard the official report.
+                pass
         injury_note = {"reported": "兩隊皆有官方傷停列名",
                        "partial": "僅一隊有可配對的官方傷停列名",
                        "unknown": "傷停尚未確認（不代表全員健康）"}[availability["status"]]

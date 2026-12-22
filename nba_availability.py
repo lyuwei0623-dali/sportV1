@@ -8,6 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from nba_reasons import reason_code
 from time_utils import parse_time
 
 INDEX = "https://www.nba.com/players/injury-report"
@@ -58,12 +59,19 @@ def latest_link(html, as_of):
     return max(candidates, default=None)
 
 
+class ReportRows(dict):
+    """Keep the established name → status map separate from optional causes."""
+    def __init__(self):
+        super().__init__()
+        self.reasons = {}
+
+
 def parse_report(body, stamp):
     # pdftotext -layout keeps a blank Team column on continuation rows.
     headers = re.findall(r"Injury Report:\s*(\d\d/\d\d/\d\d\s+\d{1,2}:\d\d\s+[AP]M)", body)
     if not headers or any(datetime.strptime(s, "%m/%d/%y %I:%M %p") != stamp.replace(tzinfo=None) for s in headers):
         raise ValueError("report timestamp mismatch")
-    rows = {}
+    rows = ReportRows()
     day = match = team = None
     for raw in body.splitlines():
         line = " ".join(raw.split()).replace("Los Angeles Clippers", "LA Clippers")
@@ -97,6 +105,12 @@ def parse_report(body, stamp):
                     rows[key] = None
                 else:
                     entries[player[1]] = player[2]
+                    # Never append a continuation, footer, or another player's row.
+                    # Only store a recognized category, not free-form PDF text.
+                    cause = reason_code(line[player.end():].strip())
+                    key_person = (*key, player[1])
+                    if rows.reasons.setdefault(key_person, cause) != cause:
+                        rows.reasons[key_person] = None
     return rows
 
 
@@ -154,6 +168,12 @@ def matchup_features(event, report):
             "uncertain_count": sum(v in ("Questionable", "Doubtful", "Probable")
                                    for v in players.values()) if players else None,
         }
+        if players:
+            reasons = getattr(rows, "reasons", {})
+            sides[side]["reasons"] = {
+                name: reasons[(*key, team, name)] for name in players
+                if reasons.get((*key, team, name)) and players[name] != "Available"
+            }
     count = sum(s["status"] == "reported" for s in sides.values())
     features.update(status=("unknown", "partial", "reported")[count], sides=sides,
                     source_url=url, reported_at=issued.isoformat(), observed_at=observed.isoformat())
