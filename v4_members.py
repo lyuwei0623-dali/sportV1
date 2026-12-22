@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
+from nba_roster import official, player_rows
 from providers import FOOTBALL_LEAGUES
 from settlement_math import OUTCOMES
 from storage import StorageError, SupabaseSnapshotStore
@@ -65,7 +66,7 @@ def _pick(item, kind, final, verified):
 
 
 def _injury_breakdown(listed, out, uncertain):
-    """Only export counts reconciled with the saved snapshot, never player names."""
+    """Gate the four status counts and any named breakdown on reconciliation."""
     if not isinstance(listed, dict) or not listed:
         return None
     statuses = ("Out", "Doubtful", "Questionable", "Probable", "Available")
@@ -95,6 +96,12 @@ def _injuries(item):
             split = _injury_breakdown(details.get("listed"), *counts)
             if split is not None:
                 row.append(split)
+                if official(data, item, issued, observed):
+                    usage = data.get("usage")
+                    sample = usage.get(side) if isinstance(usage, dict) else None
+                    roster = player_rows(details, sample, item["event"].get(side))
+                    if roster:
+                        row.append(roster)
             rows.append(row)
     return rows
 

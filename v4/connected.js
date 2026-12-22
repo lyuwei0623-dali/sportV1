@@ -23,6 +23,7 @@ export default function dashboard(component) {
  /* ART */
  /* APP */
  root.readView=()=>({day,historyDay,month,page,group,tab,days,mode,fold,anchor,archive:feed.archive,
+    rosters:[...rosterOpen],
     open:[...root.querySelectorAll('article details[open]')].map(x=>x.closest('article').id)});
  root.signature=signature;
 }

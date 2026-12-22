@@ -39,10 +39,10 @@ const requestMonth=d=>{if(!loaded(d))bridge.archive(d)};
 const hasGame=d=>games.some(g=>g.day===d&&inGroup(g));
 const loading='<section role="status" class="box empty">正在載入當月賽事…</section>';
 const injuryRows=()=>guest?[]:live?games.filter(g=>g.day===day&&g.league==='NBA').flatMap(g=>
- g.injuries.map(([side,out,uncertain,issued,seen,split])=>({
-  id:side==='away'?g.a:g.h,gameId:g.id,out,uncertain,issued,seen,split
+ g.injuries.map(([side,out,uncertain,issued,seen,split,roster])=>({
+  id:side==='away'?g.a:g.h,gameId:g.id,side,out,uncertain,issued,seen,split,roster
  }))):reports;
-const injuryList=(limit)=>injuryRows().slice(0,limit).map(injury).join('')||'<p class="hint">該日未取得可核對的 NBA 報告，不代表全員健康。</p>';
+const injuryList=(limit)=>injuryRows().slice(0,limit).map(r=>injury(r,limit?'rail':'page')).join('')||'<p class="hint">該日未取得可核對的 NBA 報告，不代表全員健康。</p>';
 const filtered=()=>games.filter(inGroup);
 const endDay=live?anchor:dayAt(anchor,-1),period=n=>filtered().filter(g=>g.final&&g.day>=dayAt(endDay,1-n)&&g.day<=endDay);
 const grade=(g,t)=>guest?g.results[t]?.[2]:g.picks[t][3];
@@ -89,19 +89,43 @@ function graph(n,t=tab){
  <div class="axis">${vals.filter((v,i)=>n===7?i%2===0:i%6===0||i===n-1).map(x=>'<span>'+x[0]+'</span>').join('')}</div>`
 }
 const reports=[['GSW','後衛','出賽成疑','腳踝不適'],['LAL','前鋒','確定缺陣','膝部不適'],['BOS','中鋒','賽前決定','小腿緊繃'],['NYK','後衛','確定缺陣','手腕不適']];
-function injury(row){
+const rosterOpen=new Map(prior?.rosters||[]);
+function rosterPanel(status,label,people,active){
+ const players=people.map(p=>{
+  const role=p.minutes>=30?'主力':p.minutes>=15?'固定輪換':'短時間輪換';
+  const usage=p.games?`<b>${role}</b>近 ${p.games} 次出賽 · 場均 ${p.minutes.toFixed(1)} 分鐘`:'輪換樣本不足';
+  return `<li><div><strong>${p.zh||p.name}</strong>${p.zh?'<span>'+p.name+'</span>':''}</div>
+    <div class="vd-cause">${p.reason||'原因未收錄'}</div><small>${usage}</small></li>`;
+ }).join('');
+ return `<section class="vd-roster" data-list="${status}" ${active?'':'hidden'}>
+   <h4>${label} · ${people.length} 人</h4><ul>${players}</ul>
+   <small>賽前名單 · 非即時更新</small></section>`;
+}
+function injury(row,context='card'){
  if(!live){
   const [id,role,status,reason]=row;
   return `<div class="inj">${badge(id,35)}<div><strong>${short(id)} · ${role}</strong><small>${reason}</small></div><em class="${status==='確定缺陣'?'lost':'push'}">${status}</em></div>`;
  }
- const {id,out,uncertain,issued,seen,split}=row;
- const cell=(kind,label,count)=>`<div class="availability-${kind}"><dt>${label}</dt><dd>${count} 人</dd></div>`;
+ const {id,out,uncertain,issued,seen,split,roster}=row;
+ const key=context+':'+row.gameId+':'+row.side;
+ let panels='';
+ const cell=(kind,label,count,status)=>{
+  const people=roster?.[status];
+  if(!count||people?.length!==count)return `<div class="availability-${kind}"><dt>${label}</dt><dd>${count} 人</dd></div>`;
+  const active=rosterOpen.get(key)===status;
+  panels+=rosterPanel(status,label,people,active);
+  return `<div class="availability-${kind}"><dt>${label}</dt><dd>${count} 人
+   <button type="button" data-roster="${status}" data-roster-key="${key}" aria-expanded="${active}"
+    aria-label="${short(id)} · ${label} ${count} 人名單">${icon('down',14)}</button></dd></div>`;
+ };
+ const absent=cell('out','確定缺陣',out,'Out');
  const detail=split
-  ? cell('unlikely','大概率缺陣',split.Doubtful)+cell('question','出賽存疑',split.Questionable)+cell('likely','大概率出賽',split.Probable)
+  ? cell('unlikely','大概率缺陣',split.Doubtful,'Doubtful')+cell('question','出賽存疑',split.Questionable,'Questionable')+cell('likely','大概率出賽',split.Probable,'Probable')
   : cell('other','另有出賽未定',uncertain);
  return `<div class="availability">
   <div class="availability-team">${badge(id,32)}<strong>${short(id)}</strong></div>
-  <dl>${cell('out','確定缺陣',out)}${detail}</dl>
+  <dl>${absent}${detail}</dl>${panels}
+  ${panels?'<small class="vd-help">點選人數查看球員名單</small>':split&&out+uncertain?'<small class="vd-help">此快照無可核對的球員明細</small>':''}
   ${split?'':'<small>此快照僅有可核對的合計，無法細分。</small>'}
   <small>發布 ${issued} · 取得 ${seen}</small></div>`;
 }
@@ -135,7 +159,7 @@ function card(g){
  ${g.pitchers?.length?'<p>預定先發投手（客／主）　'+g.pitchers.join(' ／ ')+'</p>':''}
  ${soc&&g.correct?'<p>賽前比分預測　'+g.correct.join(' : ')+' · '+pct(g.chance)+(g.final&&g.verified?(g.correct.join(':')===g.final.join(':')?' · 比分命中':' · 比分未中'):'')+'</p>':''}
  ${g.public_final?'<p>已自動核對公開賽果</p>':''}<p>收錄時間　${live?g.captured||'時間未知':mm(dayAt(g.day,-1))+' 12:00'}（台灣）</p><p>${live?(!g.verified?'缺賽前時間證據，不計入戰績。':g.manual?'人工校正盤。':'保存的賽前預測。')+'參考線不列入戰績。':g.picks[1][4]==='model_reference'?'只有模型參考線，不列入讓分及大小分戰績。':'示範盤口，依賽前版本計算。'}${soc?'正規 90 分鐘含補時，不含延長及 PK。':''}</p>
- ${injuryRows().filter(r=>live?r.gameId===g.id:[g.a,g.h].includes(r[0])&&!g.final&&g.day===anchor).map(injury).join('')}<p>${live?'模型估計，未完成樣本外驗證':'示範資料'} · 傷停不調整機率 · PASS</p></div></details></article>`
+ ${injuryRows().filter(r=>live?r.gameId===g.id:[g.a,g.h].includes(r[0])&&!g.final&&g.day===anchor).map(r=>injury(r)).join('')}<p>${live?'模型估計，未完成樣本外驗證':'示範資料'} · 傷停不調整機率 · PASS</p></div></details></article>`
 }
 function dateStrip(){
  const from=dayAt(day,-3);
@@ -179,7 +203,7 @@ function statsPage(){
  <p>命中率為（全贏＋半贏）÷（全贏＋半贏＋全輸＋半輸）。不含走盤、未完賽、未取得實盤的參考線。不同市場分開統計。</p>
  ${Object.entries(result).map(([k,v])=>v+' '+st.o.filter(o=>o===k).length).join(' · ')}</section>`
 }
-function infoPage(){if(live)return `<h1>傷兵情報</h1><section class="box info">${section('medical','NBA · '+mm(day))}<p>每位球員只計入一類。只有「確定缺陣」代表已確認不出賽。</p><p>賽前快照（台灣時間） · 請從賽事分析切換比賽日。</p>${injuryList()}<p>未列出不代表全員健康，傷停未調整預測機率。</p></section>`;return `<h1>傷兵情報</h1><section class="box info">${section('medical','NBA · 12/15 示範')}<p>僅展示出勤狀態的版面，並非球員實際傷情，未用於機率調整。</p>${reports.map(injury).join('')}<p>未列出的球隊沒有示範報告，不代表全員健康。</p></section>`}
+function infoPage(){if(live)return `<h1>傷兵情報</h1><section class="box info">${section('medical','NBA · '+mm(day))}<p>每位球員只計入一類。只有「確定缺陣」代表已確認不出賽。</p><p>點選人數查看賽前名單。依同隊近 5–10 次出賽的場均時間分類：主力 ≥30 分鐘、固定輪換 15 至未滿 30 分鐘、短時間輪換低於 15 分鐘。非官方先發。時間均為台灣時間，請從賽事分析切換比賽日。</p>${injuryList()}<p>未列出不代表全員健康，傷停未調整預測機率。</p></section>`;return `<h1>傷兵情報</h1><section class="box info">${section('medical','NBA · 12/15 示範')}<p>僅展示出勤狀態的版面，並非球員實際傷情，未用於機率調整。</p>${reports.map(injury).join('')}<p>未列出的球隊沒有示範報告，不代表全員健康。</p></section>`}
 function profile(){return `<h1>會員中心</h1>${member()}${connected&&feed.member?btn('data-logout','登出','logout'):''}<section class="box info">${section('star','我的收藏')}<p>只儲存在本瀏覽器。點選賽事可回到該場比賽。</p>${games.filter(g=>saved.has(g.id)).map(g=>btn('data-jump="'+g.id+'"',mm(g.day)+'　'+short(g.a)+' vs '+short(g.h),'jump')).join('')||'尚未收藏賽事'}</section><section class="box info">${section('alert','關於此版本')}<p>${live?'會員專區 · 快照以人工發布版優先。已結算的模型戰績不代表未來表現。':'V4.0 私人預覽，所有賽程、傷病與會員資料均為示範，未連接正式帳號。'}日期按台灣實際開賽日顯示，對應前一日建立的快照。</p></section>`}
 function render(){
  $('#nav').innerHTML=(guest?names.slice(0,3):names).map((n,i)=>btn('data-page="'+i+'"',icon(navIcons[i],19)+'<span>'+n+'</span>',(page===i?'current ':'')+(guest?'guest-tab':''))).join('');
@@ -203,6 +227,13 @@ let timer;
 function tip(t){$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.remove('show'),1800)}
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if('roster'in d&&!guest){
+  const box=b.closest('.availability'), expand=b.getAttribute('aria-expanded')!=='true';
+  if(expand)rosterOpen.set(d.rosterKey,d.roster);else rosterOpen.delete(d.rosterKey);
+  box.querySelectorAll('[data-roster]').forEach(el=>el.setAttribute('aria-expanded',String(expand&&el===b)));
+  box.querySelectorAll('[data-list]').forEach(el=>el.hidden=!expand||el.dataset.list!==d.roster);
+  return;
+ }
  let top=false,target='';
  if('login'in d&&guest&&connected)return bridge.login();
  if(guest&&'page'in d&&!['0','1','2'].includes(d.page))return;
