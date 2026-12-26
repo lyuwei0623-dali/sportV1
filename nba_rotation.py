@@ -77,6 +77,7 @@ class Rotation:
             eligible.append(box)
         # The minutes assigned to a historical game may use only evidence
         # available before that game's original model capture, not its own box.
+        self.boxes = sorted(eligible, key=lambda x: parse_time(x["kickoff"]))
         for box in sorted(eligible, key=lambda x: parse_time(x["observed"])):
             self._learn(box)
 

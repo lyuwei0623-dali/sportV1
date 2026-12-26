@@ -323,6 +323,18 @@ def build_nba_snapshot(day: date, *, select=None, history_store=None) -> DailySn
                                               if rotation else {"status": reason, "decision": "PASS"})
         except Exception:
             inputs["nba_rotation_shadow"] = {"status": "invalid_evidence", "decision": "PASS"}
+        if rotation:
+            try:
+                from nba_context import comparison, forecast
+                shadow = forecast(rotation, event, team_profiles, availability, projection, market,
+                                  inputs["retrieved_at"])
+                shadow["prior"] = comparison(rotation.boxes)
+                inputs["nba_v41"] = shadow
+            except Exception:
+                # The research path must never block the published model or leak provider errors.
+                inputs["nba_v41"] = {"status": "invalid_evidence", "decision": "PASS"}
+        else:
+            inputs["nba_v41"] = {"status": reason, "decision": "PASS"}
         analyses.append(EventAnalysis(event, projection, market, recommendations, tuple(warnings), inputs))
     return DailySnapshot("nba", day.isoformat(), utc_now_iso(), tuple(analyses), tuple(notes),
                          nba_rotation_batch=tuple(batch))
