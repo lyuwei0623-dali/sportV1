@@ -9,6 +9,8 @@ def coverage(sport, day, rows, *, generated=None):
     counts = dict(in_window=0, pregame_models=0, spread=0, total=0)
     if sport == "nba":
         counts["injury"] = dict(reported=0, partial=0, unknown=0)
+        counts["nba_v41"] = dict(shadow_only=0, warming_up=0, partial_coverage=0,
+                                 missing_evidence=0, invalid_evidence=0, unavailable=0)
         counts["rotation"] = dict(shadow_only=0, partial_coverage=0, insufficient_history=0,
                                   missing_evidence=0, outside_support=0, history_read_failed=0,
                                   invalid_evidence=0, unavailable=0)
@@ -37,6 +39,21 @@ def coverage(sport, day, rows, *, generated=None):
             state = shadow.get("status") if isinstance(shadow, dict) else None
             rotation = counts["rotation"]
             rotation[state if isinstance(state, str) and state in rotation else "unavailable"] += 1
+            context = (item.get("model_inputs") or {}).get("nba_v41") or {}
+            if not isinstance(context, dict):
+                context = {}
+            state = context.get("status")
+            v41 = counts["nba_v41"]
+            v41[state if isinstance(state, str) and state in v41 else "unavailable"] += 1
+            # The same trailing window is attached to all games of one run. Never sum it.
+            report = context.get("prior")
+            for kind in ("moneyline", "spread", "total"):
+                prior = report.get(kind) if isinstance(report, dict) else None
+                if isinstance(prior, dict) and type(prior.get("n")) is int and 0 < prior["n"]:
+                    scores = prior.get("brier")
+                    if (isinstance(scores, (tuple, list)) and len(scores) == 2
+                            and all(type(x) in (float, int) and 0 <= x <= 1 for x in scores)):
+                        counts.setdefault("nba_v41_prior", {}).setdefault(kind, dict(n=prior["n"], brier=scores))
     n = counts["pregame_models"]
     counts["missing"] = dict(model=counts["in_window"] - n, spread=n - counts["spread"],
                              total=n - counts["total"])
